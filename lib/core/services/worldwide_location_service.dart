@@ -353,6 +353,102 @@ class WorldwideLocationService {
     );
   }
 
+  /// Reverse geocode tapped map coordinates into a concrete [MeetupVenue]
+  /// (shop, cafe, landmark, street, or neighborhood) using free OSM Nominatim.
+  Future<MeetupVenue> reverseGeocodeVenue(
+    double lat,
+    double lon, {
+    WorldLocation? fallbackLocation,
+  }) async {
+    final fallbackCity = fallbackLocation?.city ?? 'Local Area';
+    final fallbackCountry = fallbackLocation?.country ?? '';
+
+    try {
+      final uri = Uri.parse(
+        'https://nominatim.openstreetmap.org/reverse?format=json&lat=$lat&lon=$lon&zoom=18&addressdetails=1',
+      );
+      final res = await _client
+          .get(
+            uri,
+            headers: {'User-Agent': 'MelsavaApp/1.0 (dating.experience.app)'},
+          )
+          .timeout(const Duration(seconds: 5));
+
+      if (res.statusCode == 200) {
+        final data =
+            jsonDecode(utf8.decode(res.bodyBytes)) as Map<String, dynamic>;
+        final addr = data['address'] as Map<String, dynamic>? ?? {};
+
+        final poiName =
+            addr['amenity'] ??
+            addr['shop'] ??
+            addr['tourism'] ??
+            addr['leisure'] ??
+            addr['building'] ??
+            addr['road'] ??
+            addr['suburb'] ??
+            addr['neighbourhood'] ??
+            data['name'];
+
+        final city =
+            (addr['city'] ??
+                    addr['town'] ??
+                    addr['village'] ??
+                    addr['county'] ??
+                    fallbackCity)
+                .toString();
+        final country = (addr['country'] ?? fallbackCountry).toString();
+        final display = (data['display_name'] ?? '').toString();
+
+        final cleanName = (poiName ?? '').toString().trim().isNotEmpty
+            ? poiName.toString().trim()
+            : (display.isNotEmpty
+                  ? display.split(',').first.trim()
+                  : 'Pinned Spot');
+
+        final shortAddress = display.isNotEmpty
+            ? display.split(',').take(3).map((s) => s.trim()).join(', ')
+            : '$city${country.isNotEmpty ? ', $country' : ''}';
+
+        var category = 'spot';
+        if (addr['cafe'] != null ||
+            cleanName.toLowerCase().contains('coffee') ||
+            cleanName.toLowerCase().contains('cafe')) {
+          category = 'cafe';
+        } else if (addr['restaurant'] != null) {
+          category = 'restaurant';
+        } else if (addr['park'] != null || addr['leisure'] != null) {
+          category = 'park';
+        } else if (addr['shop'] != null) {
+          category = 'shop';
+        }
+
+        return MeetupVenue(
+          name: cleanName,
+          category: category,
+          address: shortAddress,
+          city: city,
+          country: country,
+          lat: lat,
+          lon: lon,
+        );
+      }
+    } catch (e) {
+      debugPrint('Nominatim reverseGeocodeVenue error: $e');
+    }
+
+    return MeetupVenue(
+      name: 'Pinned Meetup Spot',
+      category: 'spot',
+      address:
+          '$fallbackCity (${lat.toStringAsFixed(4)}, ${lon.toStringAsFixed(4)})',
+      city: fallbackCity,
+      country: fallbackCountry,
+      lat: lat,
+      lon: lon,
+    );
+  }
+
   /// Search ANY city, town, village, neighborhood, district, or local area worldwide.
   /// (Zero limitations — supports any small town or region globally)
   Future<List<WorldLocation>> searchCities(String query) async {

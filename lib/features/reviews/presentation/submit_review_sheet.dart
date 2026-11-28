@@ -313,19 +313,40 @@ class _SubmitReviewSheetState extends ConsumerState<SubmitReviewSheet> {
               controller: _feedbackController,
               maxLines: 3,
               maxLength: 500,
+              style: TextStyle(
+                color: isDark ? AppColors.darkTextPrimary : AppColors.deepPlum,
+                fontSize: 13.5,
+              ),
               decoration: InputDecoration(
                 hintText:
                     'Share highlights or constructive suggestions for future attendees...',
                 hintStyle: TextStyle(
-                  color: isDark ? Colors.white38 : Colors.grey,
+                  color: isDark ? AppColors.darkMutedText : AppColors.mutedText,
                   fontSize: 13,
                 ),
                 filled: true,
-                fillColor: isDark ? AppColors.darkSurface : AppColors.warmIvory,
+                fillColor: isDark
+                    ? AppColors.darkElevated
+                    : AppColors.warmIvory,
                 border: OutlineInputBorder(
                   borderRadius: BorderRadius.circular(16),
                   borderSide: BorderSide(
-                    color: Colors.grey.withValues(alpha: 0.3),
+                    color: isDark ? AppColors.darkBorder : AppColors.divider,
+                  ),
+                ),
+                enabledBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(
+                    color: isDark ? AppColors.darkBorder : AppColors.divider,
+                  ),
+                ),
+                focusedBorder: OutlineInputBorder(
+                  borderRadius: BorderRadius.circular(16),
+                  borderSide: BorderSide(
+                    color: isDark
+                        ? AppColors.brightViolet
+                        : AppColors.primaryPurple,
+                    width: 1.6,
                   ),
                 ),
               ),

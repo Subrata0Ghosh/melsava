@@ -1,9 +1,11 @@
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../../features/experiences/data/bookmarks_provider.dart';
 import '../models/experience_model.dart';
 import 'app_smart_image.dart';
 import 'trending_badge.dart';
@@ -11,7 +13,7 @@ import 'trending_badge.dart';
 /// Creative Sculptural Experience Card
 /// Features an organic, curvish wave transition between hero image and card body,
 /// layered ambient shadows, frosted glass badges, and smooth tactile micro-interactions.
-class ExperienceCard extends StatefulWidget {
+class ExperienceCard extends ConsumerStatefulWidget {
   final ExperienceModel experience;
   final VoidCallback onTap;
   final VoidCallback? onJoinTap;
@@ -30,14 +32,13 @@ class ExperienceCard extends StatefulWidget {
   });
 
   @override
-  State<ExperienceCard> createState() => _ExperienceCardState();
+  ConsumerState<ExperienceCard> createState() => _ExperienceCardState();
 }
 
-class _ExperienceCardState extends State<ExperienceCard>
+class _ExperienceCardState extends ConsumerState<ExperienceCard>
     with SingleTickerProviderStateMixin {
   late AnimationController _pressController;
   late Animation<double> _scaleAnim;
-  bool _isBookmarked = false;
 
   @override
   void initState() {
@@ -205,6 +206,54 @@ class _ExperienceCardState extends State<ExperienceCard>
                               primaryTextColor: primaryTextColor,
                               mutedTextColor: mutedTextColor,
                             ),
+
+                            if (exp.isGenderBalanced) ...[
+                              const SizedBox(height: 10),
+                              Container(
+                                padding: const EdgeInsets.symmetric(
+                                  horizontal: 10,
+                                  vertical: 5,
+                                ),
+                                decoration: BoxDecoration(
+                                  color:
+                                      (isDark
+                                              ? AppColors.brightViolet
+                                              : AppColors.primaryPurple)
+                                          .withValues(alpha: isDark ? 0.18 : 0.1),
+                                  borderRadius: BorderRadius.circular(10),
+                                  border: Border.all(
+                                    color:
+                                        (isDark
+                                                ? AppColors.brightViolet
+                                                : AppColors.primaryPurple)
+                                            .withValues(alpha: 0.32),
+                                  ),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    Icon(
+                                      Icons.balance_rounded,
+                                      size: 13.5,
+                                      color: isDark
+                                          ? AppColors.brightViolet
+                                          : AppColors.primaryPurple,
+                                    ),
+                                    const SizedBox(width: 6),
+                                    Text(
+                                      'Balanced 50/50 · ${exp.womenJoined}W · ${exp.menJoined}M joined',
+                                      style: AppTypography.labelSmall.copyWith(
+                                        fontSize: 11,
+                                        fontWeight: FontWeight.w700,
+                                        color: isDark
+                                            ? AppColors.darkTextPrimary
+                                            : AppColors.deepPlum,
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                              ),
+                            ],
 
                             const SizedBox(height: 18),
 
@@ -507,38 +556,47 @@ class _ExperienceCardState extends State<ExperienceCard>
                   ),
                 ),
                 const SizedBox(width: 7),
-                GestureDetector(
-                  onTap: () {
-                    HapticFeedback.selectionClick();
-                    setState(() => _isBookmarked = !_isBookmarked);
-                  },
-                  child: ClipRRect(
-                    borderRadius: BorderRadius.circular(12),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                      child: Container(
-                        width: 32,
-                        height: 32,
-                        decoration: BoxDecoration(
-                          color: Colors.black.withValues(alpha: 0.35),
-                          borderRadius: BorderRadius.circular(12),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.25),
-                            width: 0.8,
+                Consumer(
+                  builder: (context, ref, _) {
+                    final isBookmarked = ref
+                        .watch(bookmarksProvider)
+                        .contains(exp.id);
+                    return GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        ref
+                            .read(bookmarksProvider.notifier)
+                            .toggleBookmark(exp.id);
+                      },
+                      child: ClipRRect(
+                        borderRadius: BorderRadius.circular(12),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                          child: Container(
+                            width: 32,
+                            height: 32,
+                            decoration: BoxDecoration(
+                              color: Colors.black.withValues(alpha: 0.35),
+                              borderRadius: BorderRadius.circular(12),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.25),
+                                width: 0.8,
+                              ),
+                            ),
+                            child: Icon(
+                              isBookmarked
+                                  ? Icons.bookmark_rounded
+                                  : Icons.bookmark_outline_rounded,
+                              color: isBookmarked
+                                  ? const Color(0xFFFFB300)
+                                  : Colors.white,
+                              size: 17,
+                            ),
                           ),
                         ),
-                        child: Icon(
-                          _isBookmarked
-                              ? Icons.bookmark_rounded
-                              : Icons.bookmark_outline_rounded,
-                          color: _isBookmarked
-                              ? const Color(0xFFFFB300)
-                              : Colors.white,
-                          size: 17,
-                        ),
                       ),
-                    ),
-                  ),
+                    );
+                  },
                 ),
               ],
             ),

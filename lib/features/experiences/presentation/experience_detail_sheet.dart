@@ -14,6 +14,7 @@ import '../../../shared/widgets/report_dialog.dart';
 import '../../../shared/widgets/trending_badge.dart';
 import '../../connections/data/connections_repository.dart';
 import '../../profile/presentation/widgets/host_trust_card.dart';
+import '../data/bookmarks_provider.dart';
 import '../data/experiences_repository.dart';
 import '../data/followed_hosts_provider.dart';
 import '../../auth/presentation/auth_providers.dart';
@@ -80,7 +81,6 @@ class ExperienceDetailSheet extends ConsumerStatefulWidget {
 }
 
 class _ExperienceDetailSheetState extends ConsumerState<ExperienceDetailSheet> {
-  bool _isBookmarked = false;
   bool _isCancelling = false;
 
   Future<void> _openJoinFlow(ExperienceModel exp) async {
@@ -560,14 +560,6 @@ class _ExperienceDetailSheetState extends ConsumerState<ExperienceDetailSheet> {
                                                           fontSize: 14.5,
                                                         ),
                                                   ),
-                                                ),
-                                                const SizedBox(width: 4),
-                                                Icon(
-                                                  Icons.verified_rounded,
-                                                  size: 16,
-                                                  color: isDark
-                                                      ? AppColors.brightViolet
-                                                      : AppColors.primaryPurple,
                                                 ),
                                               ],
                                             ),
@@ -1049,16 +1041,25 @@ class _ExperienceDetailSheetState extends ConsumerState<ExperienceDetailSheet> {
                   // Actions: Bookmark & Share
                   Row(
                     children: [
-                      _buildGlassIconButton(
-                        icon: _isBookmarked
-                            ? Icons.bookmark_rounded
-                            : Icons.bookmark_border_rounded,
-                        color: _isBookmarked
-                            ? const Color(0xFFFFB800)
-                            : Colors.white,
-                        onTap: () {
-                          HapticFeedback.selectionClick();
-                          setState(() => _isBookmarked = !_isBookmarked);
+                      Builder(
+                        builder: (context) {
+                          final isBookmarked = ref
+                              .watch(bookmarksProvider)
+                              .contains(exp.id);
+                          return _buildGlassIconButton(
+                            icon: isBookmarked
+                                ? Icons.bookmark_rounded
+                                : Icons.bookmark_border_rounded,
+                            color: isBookmarked
+                                ? const Color(0xFFFFB800)
+                                : Colors.white,
+                            onTap: () {
+                              HapticFeedback.selectionClick();
+                              ref
+                                  .read(bookmarksProvider.notifier)
+                                  .toggleBookmark(exp.id);
+                            },
+                          );
                         },
                       ),
                       const SizedBox(width: 10),

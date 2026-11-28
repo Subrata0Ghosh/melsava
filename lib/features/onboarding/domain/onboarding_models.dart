@@ -43,6 +43,8 @@ class OnboardingProfileDraft {
   final int discoveryMaxAge;
   final int discoveryMaxDistanceKm;
   final String discoveryFormat;
+  final String? gender;
+  final String interestedIn;
   final bool guidelinesAccepted;
 
   const OnboardingProfileDraft({
@@ -61,6 +63,8 @@ class OnboardingProfileDraft {
     required this.discoveryMaxAge,
     required this.discoveryMaxDistanceKm,
     required this.discoveryFormat,
+    this.gender,
+    this.interestedIn = 'everyone',
     required this.guidelinesAccepted,
   });
 }

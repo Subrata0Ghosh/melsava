@@ -8,6 +8,8 @@ class CircleCreationInput {
   final String venueName;
   final String venueAddress;
   final bool isOnline;
+  final double? venueLat;
+  final double? venueLng;
   final DateTime startsAt;
   final int durationMinutes;
   final int maxParticipants;
@@ -15,6 +17,7 @@ class CircleCreationInput {
   final double priceAmount;
   final String currency;
   final bool isRecurring;
+  final bool isGenderBalanced;
   final String? recurrencePattern;
   final String? coverImageUrl;
   final String? cancellationPolicy;
@@ -28,6 +31,8 @@ class CircleCreationInput {
     required this.venueName,
     this.venueAddress = '',
     this.isOnline = false,
+    this.venueLat,
+    this.venueLng,
     required this.startsAt,
     required this.durationMinutes,
     required this.maxParticipants,
@@ -35,6 +40,7 @@ class CircleCreationInput {
     this.priceAmount = 0.0,
     this.currency = 'INR',
     this.isRecurring = false,
+    this.isGenderBalanced = false,
     this.recurrencePattern,
     this.coverImageUrl,
     this.cancellationPolicy,

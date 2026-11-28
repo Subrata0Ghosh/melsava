@@ -18,6 +18,8 @@ class AppUser {
   final int discoveryMaxAge;
   final int discoveryMaxDistanceKm;
   final String discoveryFormat;
+  final String? gender; // 'man' | 'woman' | 'non_binary' | 'prefer_not_to_say'
+  final String interestedIn; // 'women' | 'men' | 'everyone' | 'friends_only'
   final bool isEmailVerified;
   final bool ageVerified;
   final bool isVerified;
@@ -41,6 +43,8 @@ class AppUser {
     this.discoveryMaxAge = 40,
     this.discoveryMaxDistanceKm = 25,
     this.discoveryFormat = 'Both',
+    this.gender,
+    this.interestedIn = 'everyone',
     this.isEmailVerified = false,
     this.ageVerified = false,
     this.isVerified = false,
@@ -73,6 +77,8 @@ class AppUser {
     int? discoveryMaxAge,
     int? discoveryMaxDistanceKm,
     String? discoveryFormat,
+    String? gender,
+    String? interestedIn,
     bool? isEmailVerified,
     bool? ageVerified,
     bool? isVerified,
@@ -98,6 +104,8 @@ class AppUser {
       discoveryMaxDistanceKm:
           discoveryMaxDistanceKm ?? this.discoveryMaxDistanceKm,
       discoveryFormat: discoveryFormat ?? this.discoveryFormat,
+      gender: gender ?? this.gender,
+      interestedIn: interestedIn ?? this.interestedIn,
       isEmailVerified: isEmailVerified ?? this.isEmailVerified,
       ageVerified: ageVerified ?? this.ageVerified,
       isVerified: isVerified ?? this.isVerified,

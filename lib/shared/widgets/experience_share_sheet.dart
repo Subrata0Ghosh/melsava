@@ -1,14 +1,17 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
+import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import 'package:share_plus/share_plus.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../../features/entitlements/domain/entitlement_models.dart';
 import '../models/experience_model.dart';
 import 'app_smart_image.dart';
+import 'locked_feature_sheet.dart';
 
 /// Full-featured Experience Share Modal and Native Share Launcher
-class ExperienceShareSheet extends StatefulWidget {
+class ExperienceShareSheet extends ConsumerStatefulWidget {
   final ExperienceModel experience;
 
   const ExperienceShareSheet({super.key, required this.experience});
@@ -69,10 +72,11 @@ class ExperienceShareSheet extends StatefulWidget {
   }
 
   @override
-  State<ExperienceShareSheet> createState() => _ExperienceShareSheetState();
+  ConsumerState<ExperienceShareSheet> createState() =>
+      _ExperienceShareSheetState();
 }
 
-class _ExperienceShareSheetState extends State<ExperienceShareSheet> {
+class _ExperienceShareSheetState extends ConsumerState<ExperienceShareSheet> {
   bool _copied = false;
 
   void _copyLink() async {
@@ -292,6 +296,55 @@ class _ExperienceShareSheetState extends State<ExperienceShareSheet> {
                   ),
                 ],
               ),
+            ),
+          ),
+          const SizedBox(height: 12),
+          // +1 Bring a Friend Pass (Pay & Use / Free in Closed Beta)
+          OutlinedButton.icon(
+            onPressed: () async {
+              final messenger = ScaffoldMessenger.of(context);
+              final ok = await LockedFeatureSheet.ensureUnlocked(
+                context,
+                ref,
+                featureKey: FeatureGateKeys.friendPlusOne,
+              );
+              if (!ok || !mounted) return;
+              final rawHostId = exp.hostId ?? 'beta';
+              final hostPrefix = rawHostId.substring(
+                0,
+                rawHostId.length.clamp(0, 6),
+              );
+              final friendUrl =
+                  'https://melsava.app/e/${exp.id}?invite=plus1&ref=$hostPrefix';
+              await Clipboard.setData(ClipboardData(text: friendUrl));
+              if (!mounted) return;
+              messenger.showSnackBar(
+                const SnackBar(
+                  behavior: SnackBarBehavior.floating,
+                  content: Text(
+                    '+1 Friend Invite link copied! Send it to your plus-one.',
+                  ),
+                ),
+              );
+            },
+            style: OutlinedButton.styleFrom(
+              foregroundColor: isDark
+                  ? AppColors.brightViolet
+                  : AppColors.primaryPurple,
+              side: BorderSide(
+                color:
+                    (isDark ? AppColors.brightViolet : AppColors.primaryPurple)
+                        .withValues(alpha: 0.45),
+              ),
+              shape: RoundedRectangleBorder(
+                borderRadius: BorderRadius.circular(22),
+              ),
+              padding: const EdgeInsets.symmetric(vertical: 12),
+            ),
+            icon: const Icon(Icons.group_add_rounded, size: 18),
+            label: const Text(
+              'Bring a Friend (+1 Invite Pass)',
+              style: TextStyle(fontWeight: FontWeight.w700),
             ),
           ),
         ],

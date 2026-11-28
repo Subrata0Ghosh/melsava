@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -8,29 +9,34 @@ import '../../core/constants/app_typography.dart';
 import '../../core/services/worldwide_location_service.dart';
 import 'glass_back_button.dart';
 
-/// Full-Screen Interactive Activity Radar Map
+/// Full-Screen Interactive Activity Radar & Map Picker
 ///
 /// Features:
-/// - True edge-to-edge interactive OpenStreetMap canvas with zero sign-in & zero watermarks
-/// - Top search bar to search ANY store, shop, cafe, landmark, or neighborhood worldwide
+/// - True edge-to-edge interactive OpenStreetMap canvas
+/// - Top debounced search bar to jump to ANY street, neighborhood, store, or cafe
 /// - Device GPS permission button to locate user live
-/// - Floating zoom controls and recenter
-/// - Tap anywhere on the map to set a Custom Meetup Pin
-/// - Bottom interactive venue drawer with direct meetup selection
+/// - Tap anywhere on the map to reverse-geocode & set a Custom Meetup Pin
+/// - Bottom interactive venue drawer with direct meetup or city confirmation
 class FullScreenRadarMapSheet extends StatefulWidget {
   final WorldLocation location;
   final ValueChanged<MeetupVenue>? onVenueSelected;
+  final bool isPickerMode;
+  final bool selectCityMode;
 
   const FullScreenRadarMapSheet({
     super.key,
     required this.location,
     this.onVenueSelected,
+    this.isPickerMode = false,
+    this.selectCityMode = false,
   });
 
   static Future<MeetupVenue?> show(
     BuildContext context, {
     required WorldLocation location,
     ValueChanged<MeetupVenue>? onVenueSelected,
+    bool isPickerMode = false,
+    bool selectCityMode = false,
   }) {
     HapticFeedback.mediumImpact();
     return Navigator.of(context, rootNavigator: true).push<MeetupVenue>(
@@ -39,6 +45,8 @@ class FullScreenRadarMapSheet extends StatefulWidget {
         builder: (context) => FullScreenRadarMapSheet(
           location: location,
           onVenueSelected: onVenueSelected,
+          isPickerMode: isPickerMode,
+          selectCityMode: selectCityMode,
         ),
       ),
     );
@@ -60,7 +68,9 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
   MeetupVenue? _selectedVenue;
   bool _isLoading = true;
   bool _isGpsLocating = false;
+  bool _isResolvingPin = false;
   String _selectedCategory = 'all';
+  Timer? _searchDebounce;
 
   LatLng get _mapCenter => LatLng(
     _currentLocation.lat != 0.0 ? _currentLocation.lat : 19.0760,
@@ -81,6 +91,7 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
 
   @override
   void dispose() {
+    _searchDebounce?.cancel();
     _pulseController.dispose();
     _mapController.dispose();
     _searchController.dispose();
@@ -89,8 +100,20 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
 
   Future<void> _loadVenues([String query = '']) async {
     setState(() => _isLoading = true);
+    final trimmed = query.trim();
+
+    // If user searches in city-picker mode or types a neighborhood/city, also recenter map
+    if (trimmed.isNotEmpty && widget.selectCityMode) {
+      final places = await WorldwideLocationService.instance.searchCities(trimmed);
+      if (places.isNotEmpty && mounted) {
+        final first = places.first;
+        _currentLocation = first;
+        _mapController.move(LatLng(first.lat, first.lon), 13.5);
+      }
+    }
+
     final results = await WorldwideLocationService.instance.searchVenues(
-      query: query,
+      query: trimmed,
       location: _currentLocation,
       categoryFilter: _selectedCategory == 'all' ? null : _selectedCategory,
     );
@@ -100,6 +123,14 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
         _isLoading = false;
         if (results.isNotEmpty) {
           _selectedVenue = results.first;
+          if (trimmed.isNotEmpty &&
+              results.first.lat != 0.0 &&
+              results.first.lon != 0.0) {
+            _mapController.move(
+              LatLng(results.first.lat, results.first.lon),
+              15.0,
+            );
+          }
         }
       });
     }
@@ -137,13 +168,13 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
     }
   }
 
-  void _onMapTap(TapPosition tapPosition, LatLng latLng) {
+  Future<void> _onMapTap(TapPosition tapPosition, LatLng latLng) async {
     HapticFeedback.selectionClick();
-    final customVenue = MeetupVenue(
-      name: 'Custom Meetup Pin',
+    final placeholderPin = MeetupVenue(
+      name: 'Resolving tapped spot...',
       category: 'shop',
       address:
-          'Pinned at (${latLng.latitude.toStringAsFixed(4)}, ${latLng.longitude.toStringAsFixed(4)})',
+          '(${latLng.latitude.toStringAsFixed(4)}, ${latLng.longitude.toStringAsFixed(4)})',
       city: _currentLocation.city,
       country: _currentLocation.country,
       lat: latLng.latitude,
@@ -151,8 +182,24 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
     );
 
     setState(() {
-      _selectedVenue = customVenue;
-      _venues.insert(0, customVenue);
+      _isResolvingPin = true;
+      _selectedVenue = placeholderPin;
+      _venues.removeWhere((v) => v.name == 'Resolving tapped spot...');
+      _venues.insert(0, placeholderPin);
+    });
+
+    final resolved = await WorldwideLocationService.instance
+        .reverseGeocodeVenue(
+          latLng.latitude,
+          latLng.longitude,
+          fallbackLocation: _currentLocation,
+        );
+    if (!mounted) return;
+    setState(() {
+      _isResolvingPin = false;
+      _venues.remove(placeholderPin);
+      _venues.insert(0, resolved);
+      _selectedVenue = resolved;
     });
   }
 
@@ -320,7 +367,7 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
               children: [
                 TileLayer(
                   urlTemplate: tileUrl,
-                  userAgentPackageName: 'com.melsava.app',
+                  userAgentPackageName: 'com.technorchid.melsava',
                   tileProvider: NetworkTileProvider(),
                   tileBuilder: (context, tileWidget, tile) {
                     if (isDark) {
@@ -518,9 +565,11 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
                               onSubmitted: _loadVenues,
                               onChanged: (val) {
                                 setState(() {});
-                                if (val.isEmpty) {
-                                  _loadVenues('');
-                                }
+                                _searchDebounce?.cancel();
+                                _searchDebounce = Timer(
+                                  const Duration(milliseconds: 420),
+                                  () => _loadVenues(val),
+                                );
                               },
                               style: TextStyle(
                                 fontSize: 13.5,
@@ -529,8 +578,9 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
                                     : AppColors.deepPlum,
                               ),
                               decoration: InputDecoration(
-                                hintText:
-                                    'Search any store, shop, cafe in ${_currentLocation.name}...',
+                                hintText: widget.selectCityMode
+                                    ? 'Search any city, area, or neighborhood...'
+                                    : 'Search store, cafe, or tap map to pin...',
                                 hintStyle: TextStyle(
                                   fontSize: 13,
                                   color: isDark
@@ -836,19 +886,26 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
                                 borderRadius: BorderRadius.circular(16),
                               ),
                             ),
-                            onPressed: () =>
-                                _confirmMeetupSpot(_selectedVenue!),
-                            child: const Row(
+                            onPressed: _isResolvingPin
+                                ? null
+                                : () => _confirmMeetupSpot(_selectedVenue!),
+                            child: Row(
                               mainAxisAlignment: MainAxisAlignment.center,
                               children: [
                                 Icon(
-                                  Icons.check_circle_outline_rounded,
+                                  widget.selectCityMode
+                                      ? Icons.my_location_rounded
+                                      : Icons.check_circle_outline_rounded,
                                   size: 18,
                                 ),
-                                SizedBox(width: 6),
+                                const SizedBox(width: 6),
                                 Text(
-                                  'Set as Meetup Spot ✓',
-                                  style: TextStyle(
+                                  _isResolvingPin
+                                      ? 'Resolving Address...'
+                                      : (widget.selectCityMode
+                                            ? 'Use This Location ✓'
+                                            : 'Set as Meetup Spot ✓'),
+                                  style: const TextStyle(
                                     fontWeight: FontWeight.w800,
                                     fontSize: 13.5,
                                   ),

@@ -1,12 +1,17 @@
+import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:image_picker/image_picker.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../shared/widgets/glass_back_button.dart';
+import '../../../shared/widgets/location_venue_picker_sheet.dart';
+import '../../../shared/widgets/locked_feature_sheet.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../../shared/widgets/custom_text_field.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../../entitlements/domain/entitlement_models.dart';
 import '../data/experiences_repository.dart';
 import '../domain/circle_creation_model.dart';
 
@@ -37,7 +42,12 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
   bool _isOnline = false;
   bool _isFree = true;
   bool _isRecurring = false;
+  bool _isGenderBalanced = false;
   bool _isSubmitting = false;
+  bool _isUploadingCover = false;
+  double? _venueLat;
+  double? _venueLng;
+  String? _coverImageUrl;
   String? _errorMessage;
 
   @override
@@ -78,6 +88,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
 
   Future<void> _pickDate() async {
     final now = DateTime.now();
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final picked = await showDatePicker(
       context: context,
       initialDate: _selectedDate.isBefore(now)
@@ -88,12 +99,19 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppColors.primaryPurple,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: AppColors.darkSurface,
-            ),
+            colorScheme: isDark
+                ? const ColorScheme.dark(
+                    primary: AppColors.brightViolet,
+                    onPrimary: Colors.white,
+                    surface: AppColors.darkSurface,
+                    onSurface: AppColors.darkTextPrimary,
+                  )
+                : const ColorScheme.light(
+                    primary: AppColors.primaryPurple,
+                    onPrimary: Colors.white,
+                    surface: Colors.white,
+                    onSurface: AppColors.darkSurface,
+                  ),
           ),
           child: child!,
         );
@@ -105,18 +123,26 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
   }
 
   Future<void> _pickTime() async {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
     final picked = await showTimePicker(
       context: context,
       initialTime: _selectedTime,
       builder: (context, child) {
         return Theme(
           data: Theme.of(context).copyWith(
-            colorScheme: const ColorScheme.light(
-              primary: AppColors.primaryPurple,
-              onPrimary: Colors.white,
-              surface: Colors.white,
-              onSurface: AppColors.darkSurface,
-            ),
+            colorScheme: isDark
+                ? const ColorScheme.dark(
+                    primary: AppColors.brightViolet,
+                    onPrimary: Colors.white,
+                    surface: AppColors.darkSurface,
+                    onSurface: AppColors.darkTextPrimary,
+                  )
+                : const ColorScheme.light(
+                    primary: AppColors.primaryPurple,
+                    onPrimary: Colors.white,
+                    surface: Colors.white,
+                    onSurface: AppColors.darkSurface,
+                  ),
           ),
           child: child!,
         );
@@ -124,6 +150,37 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
     );
     if (picked != null) {
       setState(() => _selectedTime = picked);
+    }
+  }
+
+  Future<void> _pickCoverPhoto() async {
+    if (_isUploadingCover) return;
+    try {
+      final picker = ImagePicker();
+      final picked = await picker.pickImage(
+        source: ImageSource.gallery,
+        maxWidth: 1600,
+        imageQuality: 85,
+      );
+      if (picked == null || !mounted) return;
+      setState(() => _isUploadingCover = true);
+      final uploadedUrl = await ref
+          .read(authRepositoryProvider)
+          .uploadAvatar(File(picked.path));
+      if (!mounted) return;
+      setState(() {
+        _isUploadingCover = false;
+        _coverImageUrl = uploadedUrl;
+      });
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isUploadingCover = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          content: Text('Could not upload cover photo: $e'),
+          backgroundColor: AppColors.error,
+        ),
+      );
     }
   }
 
@@ -186,6 +243,8 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
             : _venueNameController.text.trim(),
         venueAddress: _venueAddressController.text.trim(),
         isOnline: _isOnline,
+        venueLat: _isOnline ? null : _venueLat,
+        venueLng: _isOnline ? null : _venueLng,
         startsAt: startsAt,
         durationMinutes: _durationMinutes,
         maxParticipants: _maxParticipants,
@@ -194,6 +253,9 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
             ? 0.0
             : (double.tryParse(_priceController.text) ?? 0.0),
         isRecurring: _isRecurring,
+        isGenderBalanced: _isGenderBalanced,
+        recurrencePattern: _isRecurring ? 'weekly' : null,
+        coverImageUrl: _coverImageUrl,
         cancellationPolicy:
             'Free cancellation up to 24 hours before the circle.',
       );
@@ -274,7 +336,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
     final categoriesAsync = ref.watch(categoriesWithIdsProvider);
 
     return Scaffold(
-      backgroundColor: isDark ? AppColors.darkSurface : AppColors.warmIvory,
+      backgroundColor: isDark ? AppColors.obsidian : AppColors.warmIvory,
       appBar: AppBar(
         backgroundColor: Colors.transparent,
         elevation: 0,
@@ -305,7 +367,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                 Container(
                   padding: const EdgeInsets.all(16),
                   decoration: BoxDecoration(
-                    color: isDark ? AppColors.darkSurface : Colors.white,
+                    color: isDark ? AppColors.darkElevated : Colors.white,
                     borderRadius: BorderRadius.circular(20),
                     border: Border.all(
                       color: AppColors.primaryPurple.withValues(alpha: 0.2),
@@ -443,7 +505,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                                     : FontWeight.w500,
                               ),
                               backgroundColor: isDark
-                                  ? AppColors.darkSurface
+                                  ? AppColors.darkElevated
                                   : Colors.white,
                               onSelected: (val) {
                                 if (val) {
@@ -499,7 +561,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: isDark
-                                ? AppColors.darkSurface
+                                ? AppColors.darkElevated
                                 : Colors.white,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
@@ -540,7 +602,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                           ),
                           decoration: BoxDecoration(
                             color: isDark
-                                ? AppColors.darkSurface
+                                ? AppColors.darkElevated
                                 : Colors.white,
                             borderRadius: BorderRadius.circular(16),
                             border: Border.all(
@@ -646,6 +708,87 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                 ),
                 if (!_isOnline) ...[
                   const SizedBox(height: 10),
+                  InkWell(
+                    onTap: () {
+                      LocationVenuePickerSheet.show(
+                        context,
+                        selectVenueMode: true,
+                        onVenueSelected: (venue) {
+                          setState(() {
+                            if (venue.city.isNotEmpty) {
+                              _cityController.text = venue.city;
+                            }
+                            if (venue.address.isNotEmpty) {
+                              _areaController.text = venue.address
+                                  .split(',')
+                                  .first
+                                  .trim();
+                            }
+                            _venueNameController.text = venue.name;
+                            _venueAddressController.text = venue.address;
+                            if (venue.lat != 0.0 && venue.lon != 0.0) {
+                              _venueLat = venue.lat;
+                              _venueLng = venue.lon;
+                            }
+                          });
+                        },
+                      );
+                    },
+                    borderRadius: BorderRadius.circular(16),
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 14,
+                        vertical: 12,
+                      ),
+                      decoration: BoxDecoration(
+                        color:
+                            (isDark
+                                    ? AppColors.brightViolet
+                                    : AppColors.primaryPurple)
+                                .withValues(alpha: 0.12),
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(
+                          color:
+                              (isDark
+                                      ? AppColors.brightViolet
+                                      : AppColors.primaryPurple)
+                                  .withValues(alpha: 0.35),
+                        ),
+                      ),
+                      child: Row(
+                        children: [
+                          Icon(
+                            Icons.map_rounded,
+                            size: 20,
+                            color: isDark
+                                ? AppColors.brightViolet
+                                : AppColors.primaryPurple,
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _venueLat != null
+                                  ? 'Map Pin Set (${_venueLat!.toStringAsFixed(3)}, ${_venueLng!.toStringAsFixed(3)}) — Tap to change'
+                                  : 'Search Venue or Pick on Map',
+                              style: AppTypography.bodyMedium.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: isDark
+                                    ? AppColors.brightViolet
+                                    : AppColors.primaryPurple,
+                              ),
+                            ),
+                          ),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: isDark
+                                ? AppColors.brightViolet
+                                : AppColors.primaryPurple,
+                          ),
+                        ],
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 10),
                   CustomTextField(
                     controller: _venueNameController,
                     hintText:
@@ -659,6 +802,92 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                     prefixIcon: const Icon(Icons.near_me_rounded),
                   ),
                 ],
+                const SizedBox(height: 18),
+
+                // Optional Cover Image Upload
+                InkWell(
+                  onTap: _isUploadingCover ? null : _pickCoverPhoto,
+                  borderRadius: BorderRadius.circular(16),
+                  child: Container(
+                    padding: const EdgeInsets.all(14),
+                    decoration: BoxDecoration(
+                      color: isDark ? AppColors.darkElevated : Colors.white,
+                      borderRadius: BorderRadius.circular(16),
+                      border: Border.all(
+                        color: isDark
+                            ? AppColors.darkBorder
+                            : Colors.grey.withValues(alpha: 0.28),
+                      ),
+                    ),
+                    child: Row(
+                      children: [
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(10),
+                          child: _coverImageUrl != null
+                              ? Image.network(
+                                  _coverImageUrl!,
+                                  width: 48,
+                                  height: 48,
+                                  fit: BoxFit.cover,
+                                )
+                              : Container(
+                                  width: 48,
+                                  height: 48,
+                                  color: AppColors.primaryPurple.withValues(
+                                    alpha: 0.12,
+                                  ),
+                                  child: _isUploadingCover
+                                      ? const Padding(
+                                          padding: EdgeInsets.all(12),
+                                          child: CircularProgressIndicator(
+                                            strokeWidth: 2,
+                                          ),
+                                        )
+                                      : const Icon(
+                                          Icons.add_photo_alternate_rounded,
+                                          color: AppColors.primaryPurple,
+                                        ),
+                                ),
+                        ),
+                        const SizedBox(width: 12),
+                        Expanded(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
+                            children: [
+                              Text(
+                                _coverImageUrl != null
+                                    ? 'Cover Photo Attached'
+                                    : 'Add Cover Photo (Optional)',
+                                style: AppTypography.titleSmall.copyWith(
+                                  fontWeight: FontWeight.w700,
+                                  color: isDark
+                                      ? AppColors.darkTextPrimary
+                                      : AppColors.deepPlum,
+                                ),
+                              ),
+                              Text(
+                                _isUploadingCover
+                                    ? 'Uploading...'
+                                    : 'A great photo gets 2x more joins',
+                                style: AppTypography.bodySmall.copyWith(
+                                  color: isDark
+                                      ? AppColors.darkMutedText
+                                      : AppColors.mutedText,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                        if (_coverImageUrl != null)
+                          IconButton(
+                            onPressed: () =>
+                                setState(() => _coverImageUrl = null),
+                            icon: const Icon(Icons.close_rounded, size: 18),
+                          ),
+                      ],
+                    ),
+                  ),
+                ),
                 const SizedBox(height: 20),
 
                 // Max Participants
@@ -693,7 +922,61 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                 ),
                 const SizedBox(height: 10),
 
-                // Recurring Activity
+                // Balanced Mix (50/50 Men & Women)
+                Container(
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 14,
+                    vertical: 10,
+                  ),
+                  decoration: BoxDecoration(
+                    color: isDark ? AppColors.darkElevated : Colors.white,
+                    borderRadius: BorderRadius.circular(16),
+                    border: Border.all(
+                      color: isDark
+                          ? AppColors.darkBorder
+                          : Colors.grey.withValues(alpha: 0.25),
+                    ),
+                  ),
+                  child: Row(
+                    children: [
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              'Balanced Mix (50/50 Men & Women)',
+                              style: AppTypography.titleSmall.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: isDark
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.deepPlum,
+                              ),
+                            ),
+                            const SizedBox(height: 2),
+                            Text(
+                              'Reserves half of seats for Women & half for Men so dating meetups stay balanced.',
+                              style: AppTypography.bodySmall.copyWith(
+                                fontSize: 11.5,
+                                color: isDark
+                                    ? AppColors.darkMutedText
+                                    : AppColors.mutedText,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                      Switch(
+                        value: _isGenderBalanced,
+                        activeColor: AppColors.primaryPurple,
+                        onChanged: (val) =>
+                            setState(() => _isGenderBalanced = val),
+                      ),
+                    ],
+                  ),
+                ),
+                const SizedBox(height: 14),
+
+                // Weekly Recurring Circle
                 Row(
                   mainAxisAlignment: MainAxisAlignment.spaceBetween,
                   children: [
@@ -707,7 +990,20 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                     Switch(
                       value: _isRecurring,
                       activeColor: AppColors.primaryPurple,
-                      onChanged: (val) => setState(() => _isRecurring = val),
+                      onChanged: (val) async {
+                        if (!val) {
+                          setState(() => _isRecurring = false);
+                          return;
+                        }
+                        final unlocked = await LockedFeatureSheet.ensureUnlocked(
+                          context,
+                          ref,
+                          featureKey: FeatureGateKeys.recurringCircles,
+                        );
+                        if (unlocked && mounted) {
+                          setState(() => _isRecurring = true);
+                        }
+                      },
                     ),
                   ],
                 ),

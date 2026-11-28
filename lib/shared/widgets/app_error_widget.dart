@@ -21,6 +21,10 @@ class AppErrorWidget extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final titleColor = isDark ? AppColors.darkTextPrimary : AppColors.deepPlum;
+    final msgColor = isDark ? AppColors.darkMutedText : AppColors.mutedText;
+
     return Center(
       child: Padding(
         padding: const EdgeInsets.symmetric(horizontal: AppConstants.spacingXL),
@@ -31,7 +35,7 @@ class AppErrorWidget extends StatelessWidget {
               width: 64,
               height: 64,
               decoration: BoxDecoration(
-                color: AppColors.error.withOpacity(0.1),
+                color: AppColors.error.withValues(alpha: 0.12),
                 shape: BoxShape.circle,
               ),
               child: const Icon(
@@ -45,7 +49,7 @@ class AppErrorWidget extends StatelessWidget {
               title,
               textAlign: TextAlign.center,
               style: AppTypography.headlineSmall.copyWith(
-                color: AppColors.deepPlum,
+                color: titleColor,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -54,7 +58,7 @@ class AppErrorWidget extends StatelessWidget {
               message,
               textAlign: TextAlign.center,
               style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.mutedText,
+                color: msgColor,
               ),
             ),
             if (onRetry != null) ...[
@@ -62,6 +66,9 @@ class AppErrorWidget extends StatelessWidget {
               PrimaryButton(
                 label: retryLabel,
                 onPressed: onRetry!,
+                backgroundColor: isDark
+                    ? AppColors.brightViolet
+                    : AppColors.primaryPurple,
                 width: 160,
                 height: 46,
               ),

@@ -323,6 +323,33 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
     }
   }
 
+  Future<Map<String, ({int men, int women})>> _fetchGenderBreakdown(
+    SupabaseClient client,
+    List<String> experienceIds,
+  ) async {
+    if (experienceIds.isEmpty) return const {};
+    try {
+      final rows = await client.rpc(
+        'get_circle_gender_breakdown',
+        params: {'p_experience_ids': experienceIds},
+      );
+      final map = <String, ({int men, int women})>{};
+      if (rows is List) {
+        for (final row in rows.whereType<Map>()) {
+          final id = row['experience_id']?.toString();
+          if (id == null) continue;
+          map[id] = (
+            men: (row['men_joined'] as num?)?.toInt() ?? 0,
+            women: (row['women_joined'] as num?)?.toInt() ?? 0,
+          );
+        }
+      }
+      return map;
+    } catch (_) {
+      return const {};
+    }
+  }
+
   Future<Map<String, ({MembershipStatus status, DateTime? joinedAt})>>
   _fetchUserMemberships(
     SupabaseClient client,
@@ -360,6 +387,8 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
     Map<String, dynamic> row, {
     int joinedCount = 0,
     int waitlistCount = 0,
+    int menJoined = 0,
+    int womenJoined = 0,
     MembershipStatus membershipStatus = MembershipStatus.none,
     DateTime? joinedAt,
   }) {
@@ -419,6 +448,9 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
       isFree: (row['is_free'] as bool?) ?? true,
       priceAmount: (row['price_amount'] as num?)?.toDouble() ?? 0.0,
       isRecurring: (row['is_recurring'] as bool?) ?? false,
+      isGenderBalanced: (row['is_gender_balanced'] as bool?) ?? false,
+      menJoined: menJoined,
+      womenJoined: womenJoined,
       moderationStatus: (row['moderation_status'] as String?) ?? 'approved',
       reputationLevel: row['reputation_level'] as String?,
       isNewHost: row['is_new_host'] as bool?,
@@ -636,7 +668,7 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
           .select(
             'id, title, description, cover_image_url, city, area, venue_name, venue_address, '
             'is_online, max_participants, status, starts_at, ends_at, duration_minutes, '
-            'cancellation_policy, host_id, is_free, price_amount, is_recurring, moderation_status, '
+            'cancellation_policy, host_id, is_free, price_amount, is_recurring, is_gender_balanced, moderation_status, '
             'activity_categories(name, icon, color), '
             'profiles!experiences_host_id_fkey(id, display_name, avatar_url, bio)',
           )
@@ -670,6 +702,7 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
       final results = await Future.wait([
         _fetchCounts(client, ids),
         _fetchUserMemberships(client, ids),
+        _fetchGenderBreakdown(client, ids),
       ]);
 
       final countsMap =
@@ -677,15 +710,20 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
       final membershipMap =
           results[1]
               as Map<String, ({MembershipStatus status, DateTime? joinedAt})>;
+      final genderMap =
+          results[2] as Map<String, ({int men, int women})>;
 
       final models = rawList.map((row) {
         final id = row['id'].toString();
         final counts = countsMap[id];
         final member = membershipMap[id];
+        final genders = genderMap[id];
         return _mapRowToModel(
           row,
           joinedCount: counts?.joined ?? 0,
           waitlistCount: counts?.waitlisted ?? 0,
+          menJoined: genders?.men ?? 0,
+          womenJoined: genders?.women ?? 0,
           membershipStatus: member?.status ?? MembershipStatus.none,
           joinedAt: member?.joinedAt,
         );
@@ -912,13 +950,14 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
           .order('display_order');
       return (rows as List)
           .whereType<Map>()
-          .map(
-            (r) => (
+          .map((r) {
+            final name = r['name']?.toString() ?? '';
+            return (
               id: r['id']?.toString() ?? '',
-              name: r['name']?.toString() ?? '',
-              icon: r['icon']?.toString() ?? '✨',
-            ),
-          )
+              name: name,
+              icon: _iconForCategory(r['icon']?.toString(), name),
+            );
+          })
           .where((c) => c.id.isNotEmpty && c.name.isNotEmpty)
           .toList();
     } catch (_) {
@@ -935,7 +974,26 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
         params: input.toRpcParams(),
       );
       if (res is Map) {
-        return CircleCreationResult.fromJson(Map<String, dynamic>.from(res));
+        final result = CircleCreationResult.fromJson(
+          Map<String, dynamic>.from(res),
+        );
+        if (result.experienceId != null &&
+            ((input.venueLat != null && input.venueLng != null) ||
+                input.isGenderBalanced)) {
+          try {
+            await client
+                .from('experiences')
+                .update({
+                  if (input.venueLat != null) 'venue_lat': input.venueLat,
+                  if (input.venueLng != null) 'venue_lng': input.venueLng,
+                  if (input.isGenderBalanced) 'is_gender_balanced': true,
+                })
+                .eq('id', result.experienceId!);
+          } catch (_) {
+            // Optional columns added by migrations 022/024.
+          }
+        }
+        return result;
       }
       throw Exception('Invalid circle creation response format.');
     } catch (e) {
@@ -958,7 +1016,7 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
           .select(
             'id, title, description, cover_image_url, city, area, venue_name, venue_address, '
             'is_online, max_participants, status, starts_at, ends_at, duration_minutes, '
-            'cancellation_policy, host_id, is_free, price_amount, is_recurring, moderation_status, '
+            'cancellation_policy, host_id, is_free, price_amount, is_recurring, is_gender_balanced, moderation_status, '
             'activity_categories(name, icon, color), '
             'profiles!experiences_host_id_fkey(id, display_name, avatar_url, bio)',
           )
@@ -1021,7 +1079,7 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
           .select(
             'id, title, description, cover_image_url, city, area, venue_name, venue_address, '
             'is_online, max_participants, status, starts_at, ends_at, duration_minutes, '
-            'cancellation_policy, host_id, is_free, price_amount, is_recurring, moderation_status, '
+            'cancellation_policy, host_id, is_free, price_amount, is_recurring, is_gender_balanced, moderation_status, '
             'activity_categories(name, icon, color), '
             'profiles!experiences_host_id_fkey(id, display_name, avatar_url, bio)',
           )

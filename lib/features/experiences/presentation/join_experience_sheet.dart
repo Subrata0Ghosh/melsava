@@ -7,7 +7,9 @@ import '../../../core/constants/app_typography.dart';
 import '../../../shared/models/experience_model.dart';
 import '../../../shared/widgets/app_smart_image.dart';
 import '../../../shared/widgets/botanical_leaf_decoration.dart';
+import '../../../shared/widgets/locked_feature_sheet.dart';
 import '../../auth/presentation/auth_providers.dart';
+import '../../entitlements/domain/entitlement_models.dart';
 import '../data/experiences_repository.dart';
 
 /// Join / Waitlist Confirmation Bottom Sheet
@@ -58,6 +60,14 @@ class _JoinExperienceSheetState extends ConsumerState<JoinExperienceSheet> {
 
   Future<void> _handleConfirm() async {
     if (_isSubmitting) return;
+    if (widget.experience.isFull) {
+      final unlocked = await LockedFeatureSheet.ensureUnlocked(
+        context,
+        ref,
+        featureKey: FeatureGateKeys.priorityWaitlist,
+      );
+      if (!unlocked || !mounted) return;
+    }
     HapticFeedback.mediumImpact();
     setState(() {
       _isSubmitting = true;

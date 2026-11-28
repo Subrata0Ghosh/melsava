@@ -11,6 +11,7 @@ import '../features/auth/presentation/reset_password_screen.dart';
 import '../features/auth/presentation/sign_in_screen.dart';
 import '../features/auth/presentation/sign_up_screen.dart';
 import '../features/auth/presentation/splash_screen.dart';
+import '../features/auth/presentation/suspended_screen.dart';
 import '../features/auth/presentation/verify_email_screen.dart';
 import '../features/auth/presentation/welcome_screen.dart';
 import '../features/chat/presentation/conversation_screen.dart';
@@ -18,6 +19,7 @@ import '../features/chat/presentation/inbox_screen.dart';
 import '../features/connections/presentation/connections_screen.dart';
 import '../features/discovery/presentation/discover_screen.dart';
 import '../features/experiences/presentation/create_circle_screen.dart';
+import '../features/experiences/presentation/experience_deep_link_screen.dart';
 import '../features/experiences/presentation/experiences_screen.dart';
 import '../features/main_shell/main_shell_screen.dart';
 import '../features/onboarding/presentation/onboarding_screen.dart';
@@ -112,6 +114,11 @@ class AppRouter {
       return '/welcome';
     }
 
+    // 1.5 Suspended account gate
+    if (user.isSuspended) {
+      return location == '/suspended' ? null : '/suspended';
+    }
+
     // 2. Authenticated but email not verified
     if (!user.isEmailVerified) {
       return location == '/verify-email' ? null : '/verify-email';
@@ -128,7 +135,7 @@ class AppRouter {
     }
 
     // 5. Fully authenticated and onboarded
-    if (_gateRoutes.contains(location)) {
+    if (_gateRoutes.contains(location) || location == '/suspended') {
       return '/discover';
     }
 
@@ -207,10 +214,24 @@ class AppRouter {
           builder: (context, state) => const ModerationScreen(),
         ),
 
+        // Suspended Account Gate
+        GoRoute(
+          path: '/suspended',
+          builder: (context, state) => const SuspendedScreen(),
+        ),
+
         // Create Circle (User-Created Activities)
         GoRoute(
           path: '/create-circle',
           builder: (context, state) => const CreateCircleScreen(),
+        ),
+
+        // Deep-linked Circle View (/e/:id)
+        GoRoute(
+          path: '/e/:id',
+          builder: (context, state) => ExperienceDeepLinkScreen(
+            experienceId: state.pathParameters['id'] ?? '',
+          ),
         ),
 
         // Welcome & Auth routes (Smooth fluid switching between pages)

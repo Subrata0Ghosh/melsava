@@ -284,7 +284,7 @@ class FakeExperiencesRepository implements ExperiencesRepository {
 }
 
 void main() {
-  final now = DateTime(2026, 11, 20, 10, 0);
+  final now = DateTime.now();
 
   final samplePublished1 = ExperienceModel(
     id: 'exp-1',

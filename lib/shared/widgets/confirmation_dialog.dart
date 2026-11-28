@@ -47,10 +47,22 @@ class ConfirmationDialog extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final dialogBg = isDark ? AppColors.darkSurface : AppColors.white;
+    final titleColor = isDark ? AppColors.darkTextPrimary : AppColors.deepPlum;
+    final msgColor = isDark ? AppColors.darkMutedText : AppColors.mutedText;
+    final confirmBg = isDestructive
+        ? AppColors.error
+        : (isDark ? AppColors.brightViolet : AppColors.deepPlum);
+
     return Dialog(
-      backgroundColor: AppColors.white,
+      backgroundColor: dialogBg,
       shape: RoundedRectangleBorder(
         borderRadius: BorderRadius.circular(AppConstants.cardRadiusLarge),
+        side: BorderSide(
+          color: isDark ? AppColors.darkBorder : AppColors.divider,
+          width: 0.9,
+        ),
       ),
       insetPadding: const EdgeInsets.symmetric(
         horizontal: AppConstants.spacingLG,
@@ -64,7 +76,7 @@ class ConfirmationDialog extends StatelessWidget {
             Text(
               title,
               style: AppTypography.headlineSmall.copyWith(
-                color: AppColors.deepPlum,
+                color: titleColor,
                 fontWeight: FontWeight.w700,
               ),
             ),
@@ -72,7 +84,7 @@ class ConfirmationDialog extends StatelessWidget {
             Text(
               message,
               style: AppTypography.bodyMedium.copyWith(
-                color: AppColors.mutedText,
+                color: msgColor,
                 height: 1.5,
               ),
             ),
@@ -91,9 +103,7 @@ class ConfirmationDialog extends StatelessWidget {
                   child: PrimaryButton(
                     label: confirmLabel,
                     height: 44,
-                    backgroundColor: isDestructive
-                        ? AppColors.error
-                        : AppColors.deepPlum,
+                    backgroundColor: confirmBg,
                     onPressed: onConfirm,
                   ),
                 ),

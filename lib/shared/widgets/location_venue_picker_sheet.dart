@@ -1,3 +1,4 @@
+import 'dart:async';
 import 'dart:ui';
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
@@ -6,6 +7,9 @@ import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../core/services/location_providers.dart';
 import '../../core/services/worldwide_location_service.dart';
+import '../../features/entitlements/domain/entitlement_models.dart';
+import 'full_screen_radar_map_sheet.dart';
+import 'locked_feature_sheet.dart';
 
 /// Interactive modal sheet to search & select any city, neighborhood,
 /// village, district, or specific meetup venue (store, shop, cafe, restaurant, etc.) worldwide.
@@ -45,6 +49,7 @@ class LocationVenuePickerSheet extends ConsumerStatefulWidget {
 class _LocationVenuePickerSheetState
     extends ConsumerState<LocationVenuePickerSheet> {
   final TextEditingController _searchController = TextEditingController();
+  Timer? _debounce;
   int _activeTab = 0; // 0: Any Area / City worldwide, 1: Meetup Venues / Shops
   String _selectedCategory = 'all';
   bool _isLoading = false;
@@ -63,8 +68,25 @@ class _LocationVenuePickerSheetState
 
   @override
   void dispose() {
+    _debounce?.cancel();
     _searchController.dispose();
     super.dispose();
+  }
+
+  Future<void> _selectWorldLocation(WorldLocation loc) async {
+    final current = ref.read(userLocationProvider);
+    final isChangingCity =
+        loc.city.trim().toLowerCase() != current.city.trim().toLowerCase();
+    if (!widget.selectVenueMode && isChangingCity) {
+      final unlocked = await LockedFeatureSheet.ensureUnlocked(
+        context,
+        ref,
+        featureKey: FeatureGateKeys.passportCity,
+      );
+      if (!unlocked || !mounted) return;
+    }
+    await ref.read(userLocationProvider.notifier).setLocation(loc);
+    if (mounted) Navigator.pop(context);
   }
 
   Future<void> _searchCities(String q) async {
@@ -432,11 +454,18 @@ class _LocationVenuePickerSheetState
                     child: TextField(
                       controller: _searchController,
                       onChanged: (val) {
-                        if (_activeTab == 0) {
-                          _searchCities(val);
-                        } else {
-                          _loadVenues(val);
-                        }
+                        _debounce?.cancel();
+                        _debounce = Timer(
+                          const Duration(milliseconds: 350),
+                          () {
+                            if (!mounted) return;
+                            if (_activeTab == 0) {
+                              _searchCities(val);
+                            } else {
+                              _loadVenues(val);
+                            }
+                          },
+                        );
                       },
                       style: TextStyle(
                         color: isDark
@@ -671,6 +700,67 @@ class _LocationVenuePickerSheetState
           onTap: _isGpsLocating ? null : _useCurrentGpsLocation,
         ),
 
+        // ── Option 1b: Pick Any City / Area Directly on Map ──
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 4,
+          ),
+          leading: Container(
+            width: 40,
+            height: 40,
+            decoration: BoxDecoration(
+              color: const Color(0xFF10B981).withValues(alpha: 0.14),
+              shape: BoxShape.circle,
+              border: Border.all(
+                color: const Color(0xFF10B981).withValues(alpha: 0.4),
+              ),
+            ),
+            child: const Icon(
+              Icons.map_rounded,
+              size: 20,
+              color: Color(0xFF10B981),
+            ),
+          ),
+          title: Text(
+            'Pick Location on Map',
+            style: AppTypography.titleSmall.copyWith(
+              fontWeight: FontWeight.w700,
+              color: isDark ? AppColors.darkTextPrimary : AppColors.deepPlum,
+            ),
+          ),
+          subtitle: Text(
+            'Tap or search any neighborhood or landmark on OpenStreetMap',
+            style: AppTypography.bodySmall.copyWith(
+              color: isDark ? AppColors.darkMutedText : AppColors.mutedText,
+            ),
+          ),
+          trailing: const Icon(
+            Icons.arrow_forward_ios_rounded,
+            size: 14,
+            color: AppColors.mutedText,
+          ),
+          onTap: () async {
+            final picked = await FullScreenRadarMapSheet.show(
+              context,
+              location: ref.read(userLocationProvider),
+              isPickerMode: true,
+              selectCityMode: true,
+            );
+            if (picked != null && mounted) {
+              await _selectWorldLocation(
+                WorldLocation(
+                  name: picked.name,
+                  city: picked.city.isNotEmpty ? picked.city : picked.name,
+                  country: picked.country,
+                  lat: picked.lat,
+                  lon: picked.lon,
+                ),
+              );
+            }
+          },
+        ),
+
         // ── Option 2: Custom Location Option if Query is Typed ──
         if (queryText.isNotEmpty) ...[
           const SizedBox(height: 4),
@@ -721,8 +811,7 @@ class _LocationVenuePickerSheetState
                 lat: 0.0,
                 lon: 0.0,
               );
-              ref.read(userLocationProvider.notifier).setLocation(customLoc);
-              Navigator.pop(context);
+              _selectWorldLocation(customLoc);
             },
           ),
         ],
@@ -833,18 +922,17 @@ class _LocationVenuePickerSheetState
                                 ),
                                 child: Text(
                                   loc.countryCode,
-                                  style: const TextStyle(
+                                  style: TextStyle(
                                     fontSize: 11,
                                     fontWeight: FontWeight.w700,
-                                    color: AppColors.deepPlum,
+                                    color: isDark
+                                        ? AppColors.darkTextPrimary
+                                        : AppColors.deepPlum,
                                   ),
                                 ),
                               )
                             : null),
-                  onTap: () {
-                    ref.read(userLocationProvider.notifier).setLocation(loc);
-                    Navigator.pop(context);
-                  },
+                  onTap: () => _selectWorldLocation(loc),
                 ),
                 Divider(
                   height: 1,
@@ -865,6 +953,59 @@ class _LocationVenuePickerSheetState
       controller: controller,
       padding: const EdgeInsets.symmetric(horizontal: 20, vertical: 8),
       children: [
+        // ── Action: Pick Venue / Spot on Map ──
+        ListTile(
+          contentPadding: const EdgeInsets.symmetric(
+            horizontal: 12,
+            vertical: 4,
+          ),
+          leading: Container(
+            width: 42,
+            height: 42,
+            decoration: BoxDecoration(
+              color: const Color(0xFF10B981).withValues(alpha: 0.14),
+              borderRadius: BorderRadius.circular(12),
+              border: Border.all(
+                color: const Color(0xFF10B981).withValues(alpha: 0.4),
+              ),
+            ),
+            child: const Icon(
+              Icons.map_rounded,
+              size: 22,
+              color: Color(0xFF10B981),
+            ),
+          ),
+          title: Text(
+            'Pick Venue / Spot on Map',
+            style: AppTypography.titleSmall.copyWith(
+              fontWeight: FontWeight.w700,
+              color: isDark ? AppColors.darkTextPrimary : AppColors.deepPlum,
+            ),
+          ),
+          subtitle: Text(
+            'Pin any cafe, park, bookstore, or landmark on the map',
+            style: AppTypography.bodySmall.copyWith(
+              color: isDark ? AppColors.darkMutedText : AppColors.mutedText,
+            ),
+          ),
+          trailing: const Icon(
+            Icons.arrow_forward_ios_rounded,
+            size: 14,
+            color: AppColors.mutedText,
+          ),
+          onTap: () async {
+            final picked = await FullScreenRadarMapSheet.show(
+              context,
+              location: currentLocation,
+              isPickerMode: true,
+            );
+            if (picked != null && mounted) {
+              widget.onVenueSelected?.call(picked);
+              Navigator.pop(context);
+            }
+          },
+        ),
+
         // ── Action: + Add Custom Meetup Spot / Store ──
         ListTile(
           contentPadding: const EdgeInsets.symmetric(

@@ -350,6 +350,8 @@ class SupabaseOnboardingRepository implements OnboardingRepository {
       'max_age': draft.discoveryMaxAge,
       'max_distance_km': draft.discoveryMaxDistanceKm,
       'format': draft.discoveryFormat,
+      if (draft.gender != null) 'gender': draft.gender,
+      'interested_in': draft.interestedIn,
     };
 
     if (_hasLiveSupabase) {

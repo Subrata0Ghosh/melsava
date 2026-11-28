@@ -7,6 +7,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../core/services/location_providers.dart';
 import '../../../core/services/worldwide_location_service.dart';
 import '../../../shared/widgets/app_smart_image.dart';
+import '../../../shared/widgets/location_venue_picker_sheet.dart';
 import '../../auth/presentation/auth_providers.dart';
 
 /// Full-featured interactive Edit Profile Sheet
@@ -40,19 +41,11 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
   late String _selectedAvatar;
   late String _selectedCity;
   late String _selectedIntent;
+  String? _selectedGender;
+  late String _selectedInterestedIn;
   final Set<String> _selectedInterests = {};
   XFile? _pendingAvatarFile;
   bool _isSaving = false;
-
-  static const List<String> _cities = [
-    'Mumbai',
-    'Kolkata',
-    'Bengaluru',
-    'Delhi NCR',
-    'Goa',
-    'Pune',
-    'Hyderabad',
-  ];
 
   static const List<Map<String, dynamic>> _intentOptions = [
     {
@@ -124,6 +117,8 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
     _selectedAvatar = user?.avatarUrl ?? '';
     _selectedCity = user?.city ?? userLoc.city;
     _selectedIntent = user?.primaryIntent ?? 'Genuine friendship';
+    _selectedGender = user?.gender;
+    _selectedInterestedIn = user?.interestedIn ?? 'everyone';
 
     _selectedInterests.addAll(user?.interests ?? []);
   }
@@ -207,6 +202,8 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
         bio: _bioController.text.trim(),
         primaryIntent: _selectedIntent,
         interests: _selectedInterests.toList(),
+        gender: _selectedGender,
+        interestedIn: _selectedInterestedIn,
       );
 
       // Persist atomically via update_user_profile RPC only
@@ -514,57 +511,195 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
 
                   const SizedBox(height: 20),
 
-                  // ── City Location Dropdown ──
+                  // ── City Location Selector (Worldwide + Map) ──
                   _buildSectionHeader('CITY LOCATION', isDark),
                   const SizedBox(height: 8),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 16,
-                      vertical: 4,
-                    ),
-                    decoration: BoxDecoration(
-                      color: cardBg,
-                      borderRadius: BorderRadius.circular(16),
-                      border: Border.all(color: borderColor, width: 1.0),
-                    ),
-                    child: DropdownButtonHideUnderline(
-                      child: DropdownButton<String>(
-                        value: _selectedCity,
-                        isExpanded: true,
-                        dropdownColor: cardBg,
-                        icon: Icon(
-                          Icons.keyboard_arrow_down_rounded,
-                          color: primaryTextColor,
-                        ),
-                        style: TextStyle(
-                          color: primaryTextColor,
-                          fontWeight: FontWeight.w600,
-                          fontSize: 14,
-                        ),
-                        items: _cities.map((city) {
-                          return DropdownMenuItem<String>(
-                            value: city,
-                            child: Row(
-                              children: [
-                                const Icon(
-                                  Icons.location_on_rounded,
-                                  size: 18,
-                                  color: Color(0xFF8B5CF6),
-                                ),
-                                const SizedBox(width: 10),
-                                Text(city),
-                              ],
+                  InkWell(
+                    borderRadius: BorderRadius.circular(16),
+                    onTap: () async {
+                      await LocationVenuePickerSheet.show(context);
+                      if (!mounted) return;
+                      final pickedCity = ref.read(userLocationProvider).city;
+                      if (pickedCity.isNotEmpty) {
+                        setState(() => _selectedCity = pickedCity);
+                      }
+                    },
+                    child: Container(
+                      padding: const EdgeInsets.symmetric(
+                        horizontal: 16,
+                        vertical: 14,
+                      ),
+                      decoration: BoxDecoration(
+                        color: cardBg,
+                        borderRadius: BorderRadius.circular(16),
+                        border: Border.all(color: borderColor, width: 1.0),
+                      ),
+                      child: Row(
+                        children: [
+                          const Icon(
+                            Icons.location_on_rounded,
+                            size: 18,
+                            color: Color(0xFF8B5CF6),
+                          ),
+                          const SizedBox(width: 10),
+                          Expanded(
+                            child: Text(
+                              _selectedCity.isNotEmpty
+                                  ? _selectedCity
+                                  : 'Choose city or pick on map',
+                              style: TextStyle(
+                                color: primaryTextColor,
+                                fontWeight: FontWeight.w600,
+                                fontSize: 14,
+                              ),
                             ),
-                          );
-                        }).toList(),
-                        onChanged: (val) {
-                          if (val != null) {
-                            HapticFeedback.selectionClick();
-                            setState(() => _selectedCity = val);
-                          }
-                        },
+                          ),
+                          Text(
+                            'Change',
+                            style: TextStyle(
+                              color: isDark
+                                  ? AppColors.brightViolet
+                                  : AppColors.primaryPurple,
+                              fontWeight: FontWeight.w700,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                          const SizedBox(width: 4),
+                          Icon(
+                            Icons.chevron_right_rounded,
+                            color: mutedTextColor,
+                            size: 18,
+                          ),
+                        ],
                       ),
                     ),
+                  ),
+
+                  const SizedBox(height: 20),
+
+                  // ── Gender & Who You'd Like to Meet ──
+                  _buildSectionHeader('I IDENTIFY AS', isDark),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: const [
+                      ('man', 'Man', Icons.male_rounded),
+                      ('woman', 'Woman', Icons.female_rounded),
+                      ('non_binary', 'Non-binary', Icons.transgender_rounded),
+                    ].map((opt) {
+                      final key = opt.$1;
+                      final label = opt.$2;
+                      final icon = opt.$3;
+                      final isSelected = _selectedGender == key;
+                      return GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _selectedGender = key);
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: isSelected
+                                ? AppColors.purpleGradient
+                                : null,
+                            color: isSelected ? null : cardBg,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: isSelected
+                                  ? Colors.transparent
+                                  : borderColor,
+                            ),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                icon,
+                                size: 16,
+                                color: isSelected
+                                    ? Colors.white
+                                    : (isDark
+                                          ? AppColors.brightViolet
+                                          : AppColors.primaryPurple),
+                              ),
+                              const SizedBox(width: 6),
+                              Text(
+                                label,
+                                style: TextStyle(
+                                  color: isSelected
+                                      ? Colors.white
+                                      : primaryTextColor,
+                                  fontWeight: isSelected
+                                      ? FontWeight.w700
+                                      : FontWeight.w600,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      );
+                    }).toList(),
+                  ),
+
+                  const SizedBox(height: 18),
+                  _buildSectionHeader('SHOW ME / INTERESTED IN', isDark),
+                  const SizedBox(height: 8),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    children: const [
+                      ('women', 'Women'),
+                      ('men', 'Men'),
+                      ('everyone', 'Everyone'),
+                      ('friends_only', 'Friends Only'),
+                    ].map((opt) {
+                      final key = opt.$1;
+                      final label = opt.$2;
+                      final isSelected = _selectedInterestedIn == key;
+                      return GestureDetector(
+                        onTap: () {
+                          HapticFeedback.selectionClick();
+                          setState(() => _selectedInterestedIn = key);
+                        },
+                        child: AnimatedContainer(
+                          duration: const Duration(milliseconds: 180),
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 14,
+                            vertical: 8,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: isSelected
+                                ? AppColors.sunsetCtaGradient
+                                : null,
+                            color: isSelected ? null : cardBg,
+                            borderRadius: BorderRadius.circular(18),
+                            border: Border.all(
+                              color: isSelected
+                                  ? Colors.transparent
+                                  : borderColor,
+                            ),
+                          ),
+                          child: Text(
+                            label,
+                            style: TextStyle(
+                              color: isSelected
+                                  ? Colors.white
+                                  : primaryTextColor,
+                              fontWeight: isSelected
+                                  ? FontWeight.w700
+                                  : FontWeight.w600,
+                              fontSize: 12.5,
+                            ),
+                          ),
+                        ),
+                      );
+                    }).toList(),
                   ),
 
                   const SizedBox(height: 20),
@@ -662,6 +797,7 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
                       ),
                       decoration: InputDecoration(
                         isDense: true,
+                        filled: false,
                         hintText:
                             'Share a little about who you are and what moments you love...',
                         hintStyle: TextStyle(
@@ -669,6 +805,8 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
                           fontSize: 13,
                         ),
                         border: InputBorder.none,
+                        enabledBorder: InputBorder.none,
+                        focusedBorder: InputBorder.none,
                       ),
                     ),
                   ),
@@ -823,8 +961,15 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
               ),
               decoration: InputDecoration(
                 isDense: true,
+                filled: false,
                 hintText: hint,
+                hintStyle: TextStyle(
+                  color: textColor.withValues(alpha: 0.45),
+                  fontSize: 13.5,
+                ),
                 border: InputBorder.none,
+                enabledBorder: InputBorder.none,
+                focusedBorder: InputBorder.none,
               ),
             ),
           ),

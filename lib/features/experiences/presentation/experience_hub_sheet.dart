@@ -7,6 +7,7 @@ import '../../../core/constants/app_typography.dart';
 import '../../../shared/models/experience_model.dart';
 import '../../../shared/widgets/app_smart_image.dart';
 import '../../../shared/widgets/botanical_leaf_decoration.dart';
+import '../../../shared/widgets/experience_share_sheet.dart';
 import '../../../shared/widgets/primary_button.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../data/experiences_repository.dart';
@@ -14,6 +15,7 @@ import '../data/post_experience_repository.dart';
 import 'host_attendance_sheet.dart';
 import 'join_experience_sheet.dart';
 import 'live_experience_screen.dart';
+import 'widgets/circle_chat_and_checkin_sheet.dart';
 
 /// Experience Hub (Pre-Meetup Group Space)
 ///
@@ -598,17 +600,52 @@ class _ExperienceHubSheetState extends ConsumerState<ExperienceHubSheet> {
                         child: Row(
                           children: [
                             _buildQuickActionChip(
+                              icon: Icons.forum_rounded,
+                              label: 'Circle Chat',
+                              isDark: isDark,
+                              onTap: () {
+                                CircleChatAndCheckInSheet.show(
+                                  context,
+                                  experience: exp,
+                                  initialTab: 0,
+                                );
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                            _buildQuickActionChip(
+                              icon: Icons.verified_user_rounded,
+                              label: 'Arrival PIN',
+                              isDark: isDark,
+                              onTap: () {
+                                CircleChatAndCheckInSheet.show(
+                                  context,
+                                  experience: exp,
+                                  initialTab: 1,
+                                );
+                              },
+                            ),
+                            const SizedBox(width: 8),
+                            _buildQuickActionChip(
                               icon: Icons.calendar_month_rounded,
                               label: 'Add to Calendar',
                               isDark: isDark,
-                              onTap: () {
+                              onTap: () async {
                                 HapticFeedback.lightImpact();
+                                final formatted = DateFormat(
+                                  'EEE, MMM d, yyyy · h:mm a',
+                                ).format(exp.startsAt);
+                                final calSummary =
+                                    '${exp.title}\nWhen: $formatted\nWhere: ${exp.venueName}, ${exp.city}\nLink: https://melsava.app/e/${exp.id}';
+                                await Clipboard.setData(
+                                  ClipboardData(text: calSummary),
+                                );
+                                if (!context.mounted) return;
                                 ScaffoldMessenger.of(context).showSnackBar(
-                                  SnackBar(
+                                  const SnackBar(
                                     content: Text(
-                                      'Event added to calendar: ${exp.title}',
+                                      'Calendar details copied! Paste into your Calendar or Notes app.',
                                     ),
-                                    duration: const Duration(seconds: 2),
+                                    duration: Duration(seconds: 3),
                                     behavior: SnackBarBehavior.floating,
                                   ),
                                 );
@@ -631,15 +668,7 @@ class _ExperienceHubSheetState extends ConsumerState<ExperienceHubSheet> {
                               isDark: isDark,
                               onTap: () {
                                 HapticFeedback.lightImpact();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'Meetup invitation link copied to clipboard!',
-                                    ),
-                                    duration: Duration(seconds: 2),
-                                    behavior: SnackBarBehavior.floating,
-                                  ),
-                                );
+                                ExperienceShareSheet.show(context, exp);
                               },
                             ),
                           ],
@@ -1361,12 +1390,14 @@ class _ExperienceHubSheetState extends ConsumerState<ExperienceHubSheet> {
                         fontSize: 13.5,
                       ),
                     ),
-                    const SizedBox(width: 4),
-                    const Icon(
-                      Icons.verified_rounded,
-                      size: 13,
-                      color: Color(0xFF10B981),
-                    ),
+                    if (isHost) ...[
+                      const SizedBox(width: 4),
+                      const Icon(
+                        Icons.star_rounded,
+                        size: 14,
+                        color: Color(0xFFF59E0B),
+                      ),
+                    ],
                   ],
                 ),
                 Text(

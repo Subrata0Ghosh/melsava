@@ -64,6 +64,8 @@ class _ProfileOnboardingScreenState
   RangeValues _ageRange = const RangeValues(21, 40);
   double _maxDistanceKm = 25;
   String _discoveryFormat = 'Both';
+  String? _selectedGender;
+  String _interestedIn = 'everyone';
 
   // Step 6: Community Guidelines
   bool _guidelinesAccepted = false;
@@ -118,6 +120,8 @@ class _ProfileOnboardingScreenState
       );
       _maxDistanceKm = user.discoveryMaxDistanceKm.clamp(5, 100).toDouble();
       _discoveryFormat = user.discoveryFormat;
+      _selectedGender = user.gender;
+      _interestedIn = user.interestedIn;
       _guidelinesAccepted = user.guidelinesAccepted;
     }
   }
@@ -385,6 +389,8 @@ class _ProfileOnboardingScreenState
         discoveryMaxAge: _ageRange.end.round(),
         discoveryMaxDistanceKm: _maxDistanceKm.round(),
         discoveryFormat: _discoveryFormat,
+        gender: _selectedGender,
+        interestedIn: _interestedIn,
         guidelinesAccepted: _guidelinesAccepted,
       );
 
@@ -1235,6 +1241,78 @@ class _ProfileOnboardingScreenState
           }).toList(),
         ),
         const SizedBox(height: 24),
+
+        // Gender & Attraction Preferences Card
+        Container(
+          padding: const EdgeInsets.all(18),
+          decoration: BoxDecoration(
+            color: cardBg,
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(color: borderColor),
+          ),
+          child: Column(
+            crossAxisAlignment: CrossAxisAlignment.start,
+            children: [
+              Text(
+                'I identify as',
+                style: AppTypography.titleSmall.copyWith(
+                  color: primaryText,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: const [
+                  ('man', 'Man'),
+                  ('woman', 'Woman'),
+                  ('non_binary', 'Non-binary'),
+                ].map((opt) {
+                  return _buildSelectableChip(
+                    label: opt.$2,
+                    selected: _selectedGender == opt.$1,
+                    isDark: isDark,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _selectedGender = opt.$1);
+                    },
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 16),
+              Text(
+                'Who would you like to meet for Sparks & Dating?',
+                style: AppTypography.titleSmall.copyWith(
+                  color: primaryText,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+              const SizedBox(height: 10),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: const [
+                  ('women', 'Women'),
+                  ('men', 'Men'),
+                  ('everyone', 'Everyone'),
+                  ('friends_only', 'Friends Only'),
+                ].map((opt) {
+                  return _buildSelectableChip(
+                    label: opt.$2,
+                    selected: _interestedIn == opt.$1,
+                    isDark: isDark,
+                    onTap: () {
+                      HapticFeedback.selectionClick();
+                      setState(() => _interestedIn = opt.$1);
+                    },
+                  );
+                }).toList(),
+              ),
+            ],
+          ),
+        ),
+        const SizedBox(height: 16),
 
         // Age Range & Distance Card
         Container(

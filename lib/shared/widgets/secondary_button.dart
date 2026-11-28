@@ -28,8 +28,11 @@ class SecondaryButton extends StatelessWidget {
 
   @override
   Widget build(BuildContext context) {
-    final border = borderColor ?? AppColors.mauve;
-    final text = textColor ?? AppColors.deepPlum;
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final border =
+        borderColor ?? (isDark ? AppColors.luminousMauve : AppColors.mauve);
+    final text =
+        textColor ?? (isDark ? AppColors.darkTextPrimary : AppColors.deepPlum);
 
     return SizedBox(
       width: width ?? double.infinity,

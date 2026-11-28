@@ -2,14 +2,20 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/services/supabase_service.dart';
 import '../../../shared/widgets/confirmation_dialog.dart';
 import '../../../shared/widgets/location_venue_picker_sheet.dart';
 import '../../../shared/widgets/botanical_leaf_decoration.dart';
+import '../../../shared/widgets/locked_feature_sheet.dart';
 import '../../auth/domain/app_user.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../connections/data/connections_repository.dart';
+import '../../entitlements/domain/entitlement_models.dart';
+import '../data/notification_settings_provider.dart';
+import 'widgets/selfie_verification_sheet.dart';
 
 /// Screen 13 (from 15-screen master mosaic): Complete Functional Settings Screen
 ///
@@ -137,7 +143,34 @@ class SettingsScreen extends ConsumerWidget {
                           icon: Icons.notifications_none_rounded,
                           title: 'Notifications',
                           subtitle: 'RSVP alerts, matches & radar',
-                          onTap: () => _showNotificationsSheet(context, isDark),
+                          onTap: () =>
+                              _showNotificationsSheet(context, ref, isDark),
+                          primaryTextColor: primaryTextColor,
+                          mutedTextColor: mutedTextColor,
+                          isDark: isDark,
+                        ),
+                        _buildDivider(borderColor),
+                        _buildSettingsRow(
+                          icon: Icons.verified_user_outlined,
+                          title: 'Selfie Identity Verification',
+                          subtitle: currentUser?.isVerified == true
+                              ? 'Verified member badge active'
+                              : 'Verify with a quick pose selfie (Free)',
+                          onTap: () => SelfieVerificationSheet.show(context),
+                          primaryTextColor: primaryTextColor,
+                          mutedTextColor: mutedTextColor,
+                          isDark: isDark,
+                        ),
+                        _buildDivider(borderColor),
+                        _buildSettingsRow(
+                          icon: Icons.workspace_premium_outlined,
+                          title: 'MELSAVA+ & Feature Passes',
+                          subtitle: 'Complimentary Early-Access perks & upgrades',
+                          onTap: () => LockedFeatureSheet.ensureUnlocked(
+                            context,
+                            ref,
+                            featureKey: FeatureGateKeys.ghostMode,
+                          ),
                           primaryTextColor: primaryTextColor,
                           mutedTextColor: mutedTextColor,
                           isDark: isDark,
@@ -408,8 +441,14 @@ class SettingsScreen extends ConsumerWidget {
       ),
       builder: (ctx) => StatefulBuilder(
         builder: (context, setSheetState) {
-          final email = user?.email ?? 'sneha.sharma@melsava.app';
-          final displayName = user?.displayName ?? 'Sneha';
+          final email = user?.email ?? 'Not signed in';
+          final displayName =
+              (user?.displayName != null &&
+                  user!.displayName!.trim().isNotEmpty)
+              ? user.displayName!.trim()
+              : 'MELSAVA Member';
+          final authPhone =
+              SupabaseService.client?.auth.currentUser?.phone?.trim() ?? '';
 
           return Padding(
             padding: EdgeInsets.only(
@@ -621,7 +660,7 @@ class SettingsScreen extends ConsumerWidget {
                             ),
                             const Spacer(),
                             Text(
-                              '+91 98765 •••••',
+                              authPhone.isNotEmpty ? authPhone : 'Email Auth',
                               style: TextStyle(
                                 color: primaryTextColor,
                                 fontWeight: FontWeight.w600,
@@ -810,16 +849,34 @@ class SettingsScreen extends ConsumerWidget {
                               ),
                             ),
                             InkWell(
-                              onTap: () {
+                              onTap: () async {
                                 HapticFeedback.lightImpact();
-                                ScaffoldMessenger.of(context).showSnackBar(
-                                  const SnackBar(
-                                    content: Text(
-                                      'All other remote devices logged out safely',
-                                    ),
-                                    duration: Duration(seconds: 2),
-                                  ),
-                                );
+                                try {
+                                  await SupabaseService.client?.auth.signOut(
+                                    scope: SignOutScope.others,
+                                  );
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      const SnackBar(
+                                        content: Text(
+                                          'All other remote sessions signed out.',
+                                        ),
+                                        duration: Duration(seconds: 2),
+                                      ),
+                                    );
+                                  }
+                                } catch (e) {
+                                  if (context.mounted) {
+                                    ScaffoldMessenger.of(context).showSnackBar(
+                                      SnackBar(
+                                        content: Text(
+                                          'Could not sign out other sessions: $e',
+                                        ),
+                                        backgroundColor: AppColors.error,
+                                      ),
+                                    );
+                                  }
+                                }
                               },
                               child: const Text(
                                 'Log out other sessions',
@@ -1497,117 +1554,160 @@ class SettingsScreen extends ConsumerWidget {
   }
 
   void _showChangePasswordDialog(BuildContext context, bool isDark) {
-    final currentPwController = TextEditingController();
     final newPwController = TextEditingController();
     final confirmPwController = TextEditingController();
+    bool isUpdating = false;
+    String? localError;
 
     showDialog(
       context: context,
-      builder: (dialogCtx) => AlertDialog(
-        backgroundColor: isDark ? const Color(0xFF221A33) : Colors.white,
-        shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(22)),
-        title: Text(
-          'Change Password',
-          style: TextStyle(
-            color: isDark ? Colors.white : const Color(0xFF1E1435),
-            fontWeight: FontWeight.w800,
-            fontSize: 18,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) => AlertDialog(
+          backgroundColor: isDark ? AppColors.darkSurface : Colors.white,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
           ),
-        ),
-        content: Column(
-          mainAxisSize: MainAxisSize.min,
-          children: [
-            TextField(
-              controller: currentPwController,
-              obscureText: true,
-              style: TextStyle(color: isDark ? Colors.white : Colors.black87),
-              decoration: InputDecoration(
-                labelText: 'Current Password',
-                labelStyle: TextStyle(
-                  color: isDark ? Colors.white70 : Colors.black54,
-                ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
-                ),
-              ),
+          title: Text(
+            'Change Password',
+            style: TextStyle(
+              color: isDark ? AppColors.darkTextPrimary : AppColors.deepPlum,
+              fontWeight: FontWeight.w800,
+              fontSize: 18,
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: newPwController,
-              obscureText: true,
-              style: TextStyle(color: isDark ? Colors.white : Colors.black87),
-              decoration: InputDecoration(
-                labelText: 'New Password',
-                labelStyle: TextStyle(
-                  color: isDark ? Colors.white70 : Colors.black54,
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              TextField(
+                controller: newPwController,
+                obscureText: true,
+                style: TextStyle(
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.deepPlum,
                 ),
-                border: OutlineInputBorder(
-                  borderRadius: BorderRadius.circular(12),
+                decoration: InputDecoration(
+                  labelText: 'New Password (min 6 chars)',
+                  labelStyle: TextStyle(
+                    color: isDark
+                        ? AppColors.darkMutedText
+                        : AppColors.mutedText,
+                  ),
                 ),
               ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: confirmPwController,
+                obscureText: true,
+                style: TextStyle(
+                  color: isDark
+                      ? AppColors.darkTextPrimary
+                      : AppColors.deepPlum,
+                ),
+                decoration: InputDecoration(
+                  labelText: 'Confirm New Password',
+                  labelStyle: TextStyle(
+                    color: isDark
+                        ? AppColors.darkMutedText
+                        : AppColors.mutedText,
+                  ),
+                ),
+              ),
+              if (localError != null) ...[
+                const SizedBox(height: 10),
+                Text(
+                  localError!,
+                  style: const TextStyle(color: AppColors.error, fontSize: 12),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: isUpdating
+                  ? null
+                  : () => Navigator.of(dialogCtx).pop(),
+              child: const Text('Cancel'),
             ),
-            const SizedBox(height: 12),
-            TextField(
-              controller: confirmPwController,
-              obscureText: true,
-              style: TextStyle(color: isDark ? Colors.white : Colors.black87),
-              decoration: InputDecoration(
-                labelText: 'Confirm New Password',
-                labelStyle: TextStyle(
-                  color: isDark ? Colors.white70 : Colors.black54,
-                ),
-                border: OutlineInputBorder(
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                backgroundColor: isDark
+                    ? AppColors.brightViolet
+                    : AppColors.primaryPurple,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
                   borderRadius: BorderRadius.circular(12),
                 ),
               ),
+              onPressed: isUpdating
+                  ? null
+                  : () async {
+                      final newPw = newPwController.text.trim();
+                      if (newPw.length < 6) {
+                        setDialogState(
+                          () => localError =
+                              'Password must be at least 6 characters.',
+                        );
+                        return;
+                      }
+                      if (newPw != confirmPwController.text.trim()) {
+                        setDialogState(
+                          () => localError = 'New passwords do not match.',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        isUpdating = true;
+                        localError = null;
+                      });
+                      try {
+                        final client = SupabaseService.client;
+                        if (client == null ||
+                            client.auth.currentUser == null) {
+                          throw Exception('Please sign in again to update.');
+                        }
+                        await client.auth.updateUser(
+                          UserAttributes(password: newPw),
+                        );
+                        if (!dialogCtx.mounted) return;
+                        Navigator.of(dialogCtx).pop();
+                        if (context.mounted) {
+                          HapticFeedback.mediumImpact();
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              content: Text('Password updated securely!'),
+                              backgroundColor: Color(0xFF10B981),
+                            ),
+                          );
+                        }
+                      } catch (e) {
+                        setDialogState(() {
+                          isUpdating = false;
+                          localError = e
+                              .toString()
+                              .replaceFirst('Exception: ', '');
+                        });
+                      }
+                    },
+              child: isUpdating
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text(
+                      'Update Password',
+                      style: TextStyle(
+                        color: Colors.white,
+                        fontWeight: FontWeight.w700,
+                      ),
+                    ),
             ),
           ],
         ),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.of(dialogCtx).pop(),
-            child: const Text('Cancel'),
-          ),
-          ElevatedButton(
-            style: ElevatedButton.styleFrom(
-              backgroundColor: AppColors.brightViolet,
-              shape: RoundedRectangleBorder(
-                borderRadius: BorderRadius.circular(12),
-              ),
-            ),
-            onPressed: () {
-              if (newPwController.text.length < 6) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(
-                    content: Text('Password must be at least 6 characters'),
-                  ),
-                );
-                return;
-              }
-              if (newPwController.text != confirmPwController.text) {
-                ScaffoldMessenger.of(context).showSnackBar(
-                  const SnackBar(content: Text('New passwords do not match')),
-                );
-                return;
-              }
-              Navigator.of(dialogCtx).pop();
-              HapticFeedback.mediumImpact();
-              ScaffoldMessenger.of(context).showSnackBar(
-                const SnackBar(
-                  content: Text('Password changed successfully!'),
-                  backgroundColor: Color(0xFF10B981),
-                ),
-              );
-            },
-            child: const Text(
-              'Update Password',
-              style: TextStyle(
-                color: Colors.white,
-                fontWeight: FontWeight.w700,
-              ),
-            ),
-          ),
-        ],
       ),
     );
   }
@@ -1615,7 +1715,11 @@ class SettingsScreen extends ConsumerWidget {
   // ──────────────────────────────────────────────────────────────────────────
   // 2. NOTIFICATIONS SHEET
   // ──────────────────────────────────────────────────────────────────────────
-  void _showNotificationsSheet(BuildContext context, bool isDark) {
+  void _showNotificationsSheet(
+    BuildContext context,
+    WidgetRef ref,
+    bool isDark,
+  ) {
     HapticFeedback.lightImpact();
     final cardBg = isDark ? const Color(0xFF221A33) : Colors.white;
     final primaryTextColor = isDark
@@ -1628,13 +1732,6 @@ class SettingsScreen extends ConsumerWidget {
         ? const Color(0xFF382E4D)
         : const Color(0xFFEDE9FE);
 
-    bool rsvpAlerts = true;
-    bool matchMessages = true;
-    bool radarAlerts = true;
-    bool reminders = true;
-    bool soundHaptics = true;
-    bool weeklyDigest = false;
-
     showModalBottomSheet(
       context: context,
       isScrollControlled: true,
@@ -1644,169 +1741,179 @@ class SettingsScreen extends ConsumerWidget {
       shape: const RoundedRectangleBorder(
         borderRadius: BorderRadius.vertical(top: Radius.circular(28)),
       ),
-      builder: (ctx) => StatefulBuilder(
-        builder: (context, setSheetState) => Padding(
-          padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            crossAxisAlignment: CrossAxisAlignment.stretch,
-            children: [
-              Center(
-                child: Container(
-                  width: 44,
-                  height: 4.5,
-                  decoration: BoxDecoration(
-                    color: mutedTextColor.withValues(alpha: 0.35),
-                    borderRadius: BorderRadius.circular(3),
-                  ),
-                ),
-              ),
-              const SizedBox(height: 16),
-              Row(
-                children: [
-                  Container(
-                    padding: const EdgeInsets.all(8),
+      builder: (ctx) => Consumer(
+        builder: (context, sheetRef, _) {
+          final prefs = sheetRef.watch(notificationPreferencesProvider);
+          final notifier = sheetRef.read(
+            notificationPreferencesProvider.notifier,
+          );
+          return Padding(
+            padding: const EdgeInsets.fromLTRB(20, 14, 20, 24),
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.stretch,
+              children: [
+                Center(
+                  child: Container(
+                    width: 44,
+                    height: 4.5,
                     decoration: BoxDecoration(
-                      color: AppColors.brightViolet.withValues(alpha: 0.15),
-                      shape: BoxShape.circle,
-                    ),
-                    child: const Icon(
-                      Icons.notifications_active_rounded,
-                      color: AppColors.brightViolet,
-                      size: 22,
+                      color: mutedTextColor.withValues(alpha: 0.35),
+                      borderRadius: BorderRadius.circular(3),
                     ),
                   ),
-                  const SizedBox(width: 12),
-                  Expanded(
-                    child: Column(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Text(
-                          'Notification Preferences',
-                          style: AppTypography.titleMedium.copyWith(
-                            fontWeight: FontWeight.w800,
-                            fontSize: 18,
-                            color: primaryTextColor,
-                          ),
-                        ),
-                        Text(
-                          'Control alerts for RSVPs, matches and radar',
-                          style: TextStyle(
-                            color: mutedTextColor,
-                            fontSize: 11.5,
-                          ),
-                        ),
-                      ],
-                    ),
-                  ),
-                  IconButton(
-                    icon: Icon(Icons.close_rounded, color: mutedTextColor),
-                    onPressed: () => Navigator.of(context).pop(),
-                  ),
-                ],
-              ),
-              const SizedBox(height: 18),
-
-              Container(
-                decoration: BoxDecoration(
-                  color: cardBg,
-                  borderRadius: BorderRadius.circular(20),
-                  border: Border.all(color: borderColor, width: 0.9),
                 ),
-                child: Column(
+                const SizedBox(height: 16),
+                Row(
                   children: [
-                    _buildSwitchTile(
-                      title: 'Experience Invites & RSVPs',
-                      subtitle:
-                          'Notifications when spots open or invites arrive',
-                      value: rsvpAlerts,
-                      onChanged: (val) => setSheetState(() => rsvpAlerts = val),
-                      primaryTextColor: primaryTextColor,
-                      mutedTextColor: mutedTextColor,
+                    Container(
+                      padding: const EdgeInsets.all(8),
+                      decoration: BoxDecoration(
+                        color: AppColors.brightViolet.withValues(alpha: 0.15),
+                        shape: BoxShape.circle,
+                      ),
+                      child: const Icon(
+                        Icons.notifications_active_rounded,
+                        color: AppColors.brightViolet,
+                        size: 22,
+                      ),
                     ),
-                    Divider(
-                      height: 1,
-                      color: borderColor,
-                      indent: 16,
-                      endIndent: 16,
+                    const SizedBox(width: 12),
+                    Expanded(
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
+                        children: [
+                          Text(
+                            'Notification Preferences',
+                            style: AppTypography.titleMedium.copyWith(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 18,
+                              color: primaryTextColor,
+                            ),
+                          ),
+                          Text(
+                            'Saved automatically across sessions',
+                            style: TextStyle(
+                              color: mutedTextColor,
+                              fontSize: 11.5,
+                            ),
+                          ),
+                        ],
+                      ),
                     ),
-                    _buildSwitchTile(
-                      title: 'Matches & Mutual Messages',
-                      subtitle:
-                          'Direct chat messages from experience connections',
-                      value: matchMessages,
-                      onChanged: (val) =>
-                          setSheetState(() => matchMessages = val),
-                      primaryTextColor: primaryTextColor,
-                      mutedTextColor: mutedTextColor,
-                    ),
-                    Divider(
-                      height: 1,
-                      color: borderColor,
-                      indent: 16,
-                      endIndent: 16,
-                    ),
-                    _buildSwitchTile(
-                      title: 'Activity Radar & Nearby',
-                      subtitle:
-                          'Alerts when people gather near your favorite venues',
-                      value: radarAlerts,
-                      onChanged: (val) =>
-                          setSheetState(() => radarAlerts = val),
-                      primaryTextColor: primaryTextColor,
-                      mutedTextColor: mutedTextColor,
-                    ),
-                    Divider(
-                      height: 1,
-                      color: borderColor,
-                      indent: 16,
-                      endIndent: 16,
-                    ),
-                    _buildSwitchTile(
-                      title: '24h Event Reminders',
-                      subtitle: 'Timely prompts before your confirmed meetups',
-                      value: reminders,
-                      onChanged: (val) => setSheetState(() => reminders = val),
-                      primaryTextColor: primaryTextColor,
-                      mutedTextColor: mutedTextColor,
-                    ),
-                    Divider(
-                      height: 1,
-                      color: borderColor,
-                      indent: 16,
-                      endIndent: 16,
-                    ),
-                    _buildSwitchTile(
-                      title: 'Sound & Vibration Feedback',
-                      subtitle: 'Subtle sound waves and haptic tactile clicks',
-                      value: soundHaptics,
-                      onChanged: (val) =>
-                          setSheetState(() => soundHaptics = val),
-                      primaryTextColor: primaryTextColor,
-                      mutedTextColor: mutedTextColor,
-                    ),
-                    Divider(
-                      height: 1,
-                      color: borderColor,
-                      indent: 16,
-                      endIndent: 16,
-                    ),
-                    _buildSwitchTile(
-                      title: 'Weekend City Digest',
-                      subtitle:
-                          'Weekly newsletter of curated experiences in your city',
-                      value: weeklyDigest,
-                      onChanged: (val) =>
-                          setSheetState(() => weeklyDigest = val),
-                      primaryTextColor: primaryTextColor,
-                      mutedTextColor: mutedTextColor,
+                    IconButton(
+                      icon: Icon(Icons.close_rounded, color: mutedTextColor),
+                      onPressed: () => Navigator.of(context).pop(),
                     ),
                   ],
                 ),
-              ),
-            ],
-          ),
-        ),
+                const SizedBox(height: 18),
+
+                Container(
+                  decoration: BoxDecoration(
+                    color: cardBg,
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(color: borderColor, width: 0.9),
+                  ),
+                  child: Column(
+                    children: [
+                      _buildSwitchTile(
+                        title: 'Experience Invites & RSVPs',
+                        subtitle:
+                            'Notifications when spots open or invites arrive',
+                        value: prefs.rsvpAlerts,
+                        onChanged: (val) =>
+                            notifier.update(prefs.copyWith(rsvpAlerts: val)),
+                        primaryTextColor: primaryTextColor,
+                        mutedTextColor: mutedTextColor,
+                      ),
+                      Divider(
+                        height: 1,
+                        color: borderColor,
+                        indent: 16,
+                        endIndent: 16,
+                      ),
+                      _buildSwitchTile(
+                        title: 'Matches & Mutual Messages',
+                        subtitle:
+                            'Direct chat messages from experience connections',
+                        value: prefs.matchMessages,
+                        onChanged: (val) =>
+                            notifier.update(prefs.copyWith(matchMessages: val)),
+                        primaryTextColor: primaryTextColor,
+                        mutedTextColor: mutedTextColor,
+                      ),
+                      Divider(
+                        height: 1,
+                        color: borderColor,
+                        indent: 16,
+                        endIndent: 16,
+                      ),
+                      _buildSwitchTile(
+                        title: 'Activity Radar & Nearby',
+                        subtitle:
+                            'Alerts when people gather near your favorite venues',
+                        value: prefs.radarAlerts,
+                        onChanged: (val) =>
+                            notifier.update(prefs.copyWith(radarAlerts: val)),
+                        primaryTextColor: primaryTextColor,
+                        mutedTextColor: mutedTextColor,
+                      ),
+                      Divider(
+                        height: 1,
+                        color: borderColor,
+                        indent: 16,
+                        endIndent: 16,
+                      ),
+                      _buildSwitchTile(
+                        title: '24h Event Reminders',
+                        subtitle:
+                            'Timely prompts before your confirmed meetups',
+                        value: prefs.reminders,
+                        onChanged: (val) =>
+                            notifier.update(prefs.copyWith(reminders: val)),
+                        primaryTextColor: primaryTextColor,
+                        mutedTextColor: mutedTextColor,
+                      ),
+                      Divider(
+                        height: 1,
+                        color: borderColor,
+                        indent: 16,
+                        endIndent: 16,
+                      ),
+                      _buildSwitchTile(
+                        title: 'Sound & Vibration Feedback',
+                        subtitle:
+                            'Subtle sound waves and haptic tactile clicks',
+                        value: prefs.soundHaptics,
+                        onChanged: (val) =>
+                            notifier.update(prefs.copyWith(soundHaptics: val)),
+                        primaryTextColor: primaryTextColor,
+                        mutedTextColor: mutedTextColor,
+                      ),
+                      Divider(
+                        height: 1,
+                        color: borderColor,
+                        indent: 16,
+                        endIndent: 16,
+                      ),
+                      _buildSwitchTile(
+                        title: 'Weekend City Digest',
+                        subtitle:
+                            'Weekly roundup of curated experiences in your city',
+                        value: prefs.weeklyDigest,
+                        onChanged: (val) =>
+                            notifier.update(prefs.copyWith(weeklyDigest: val)),
+                        primaryTextColor: primaryTextColor,
+                        mutedTextColor: mutedTextColor,
+                      ),
+                    ],
+                  ),
+                ),
+              ],
+            ),
+          );
+        },
       ),
     );
   }
@@ -2054,11 +2161,20 @@ class SettingsScreen extends ConsumerWidget {
                           endIndent: 16,
                         ),
                         _buildSwitchTile(
-                          title: 'Incognito Ghost Mode',
+                          title: 'Incognito Ghost Mode 🔒',
                           subtitle:
-                              'Browse experiences completely hidden from discovery',
+                              'MELSAVA+ / Pass: Browse hidden from discovery',
                           value: ghostMode,
                           onChanged: (val) async {
+                            if (val) {
+                              final ok =
+                                  await LockedFeatureSheet.ensureUnlocked(
+                                    context,
+                                    ref,
+                                    featureKey: FeatureGateKeys.ghostMode,
+                                  );
+                              if (!ok) return;
+                            }
                             setSheetState(() => ghostMode = val);
                             await ref
                                 .read(authRepositoryProvider)

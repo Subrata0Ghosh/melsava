@@ -188,7 +188,7 @@ class _ActivityRadarMapCardState extends State<ActivityRadarMapCard>
                       // Tile Layer (Real OpenStreetMap Street Data — 100% Zero Sign-In & Watermark-Free)
                       TileLayer(
                         urlTemplate: tileUrl,
-                        userAgentPackageName: 'com.melsava.app',
+                        userAgentPackageName: 'com.technorchid.melsava',
                         tileProvider: NetworkTileProvider(),
                         tileBuilder: (context, tileWidget, tile) {
                           if (isDark) {

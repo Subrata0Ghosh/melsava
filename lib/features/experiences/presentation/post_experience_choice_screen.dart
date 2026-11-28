@@ -214,17 +214,22 @@ class _PostExperienceChoiceScreenState
       final currentUser = ref.read(currentUserProvider);
 
       if (result.hasMutualMatch) {
-        // Show celebration dialog for the first mutual connection
-        final firstMatch = result.mutualConnections.first;
-        await MutualMatchCelebrationDialog.show(
-          context,
-          userName: currentUser?.displayName ?? 'You',
-          userAvatarUrl: currentUser?.avatarUrl ?? '',
-          matchName: firstMatch.partnerName,
-          matchAvatarUrl: firstMatch.partnerAvatar,
-          mutualIntention: firstMatch.connectionTypeLabel,
-          experienceTitle: firstMatch.experienceTitle,
-        );
+        // Celebrate every mutual connection returned from this circle
+        for (final match in result.mutualConnections) {
+          if (!mounted) break;
+          await MutualMatchCelebrationDialog.show(
+            context,
+            userName: currentUser?.displayName ?? 'You',
+            userAvatarUrl: currentUser?.avatarUrl ?? '',
+            matchName: match.partnerName,
+            matchAvatarUrl: match.partnerAvatar,
+            mutualIntention: match.connectionTypeLabel,
+            experienceTitle: match.experienceTitle,
+            connectionId: match.connectionId,
+            conversationId: match.conversationId,
+            partnerId: match.partnerId,
+          );
+        }
 
         if (mounted) {
           Navigator.of(context).pop();

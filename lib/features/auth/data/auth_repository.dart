@@ -126,6 +126,8 @@ class SupabaseAuthRepository implements AuthRepository {
         fallbackAvatar;
     String? city;
     String? bio;
+    String? gender;
+    String interestedIn = 'everyone';
     bool onboardingCompleted = false;
     bool ageVerified = false;
     bool isVerified = false;
@@ -146,7 +148,7 @@ class SupabaseAuthRepository implements AuthRepository {
       final profileRow = await client
           .from('profiles')
           .select(
-            'display_name, avatar_url, bio, city, onboarding_completed, is_verified, is_suspended',
+            'display_name, avatar_url, bio, city, gender, interested_in, onboarding_completed, is_verified, is_suspended',
           )
           .eq('id', user.id)
           .maybeSingle();
@@ -161,6 +163,9 @@ class SupabaseAuthRepository implements AuthRepository {
         avatarUrl = (profileRow['avatar_url'] as String?) ?? avatarUrl;
         bio = profileRow['bio'] as String?;
         city = profileRow['city'] as String?;
+        gender = profileRow['gender'] as String?;
+        final rawInt = profileRow['interested_in'] as String?;
+        if (rawInt != null && rawInt.isNotEmpty) interestedIn = rawInt;
         onboardingCompleted =
             (profileRow['onboarding_completed'] as bool?) ?? false;
         isVerified = (profileRow['is_verified'] as bool?) ?? false;
@@ -300,6 +305,8 @@ class SupabaseAuthRepository implements AuthRepository {
       discoveryMaxAge: maxAge,
       discoveryMaxDistanceKm: maxDistanceKm,
       discoveryFormat: discoveryFormat,
+      gender: gender,
+      interestedIn: interestedIn,
       isEmailVerified: isEmailVerified,
       ageVerified: ageVerified,
       isVerified: isVerified,
@@ -687,6 +694,8 @@ class SupabaseAuthRepository implements AuthRepository {
             'max_age': updatedUser.discoveryMaxAge,
             'max_distance_km': updatedUser.discoveryMaxDistanceKm,
             'format': updatedUser.discoveryFormat,
+            if (updatedUser.gender != null) 'gender': updatedUser.gender,
+            'interested_in': updatedUser.interestedIn,
           },
         },
       );

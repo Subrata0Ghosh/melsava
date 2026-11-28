@@ -16,6 +16,7 @@ import '../../../shared/widgets/explore_all_intents_sheet.dart';
 import '../../../shared/widgets/explore_all_categories_sheet.dart';
 import '../../../shared/widgets/intent_3d_cards_section.dart';
 import '../../../shared/widgets/location_venue_picker_sheet.dart';
+import '../../../shared/widgets/notifications_sheet.dart';
 import '../../../shared/widgets/offline_notice_bar.dart';
 import '../../../shared/widgets/popular_categories_row.dart';
 import '../../../shared/widgets/primary_button.dart';
@@ -26,6 +27,9 @@ import '../../experiences/presentation/experience_detail_sheet.dart';
 import '../../experiences/presentation/experience_hub_sheet.dart';
 import '../../experiences/presentation/join_experience_sheet.dart';
 import '../../experiences/presentation/post_experience_choice_screen.dart';
+import '../../notifications/data/notifications_repository.dart';
+import '../../sparks/presentation/sparks_view.dart';
+import 'widgets/interest_lobby_section.dart';
 
 /// Screen 1: Discover Screen
 ///
@@ -50,7 +54,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   String _searchQuery = '';
   String? _selectedIntent;
   String _selectedCategory = 'All';
-  int _viewMode = 0; // 0: Curated Feed, 1: Live Radar
+  int _viewMode = 0; // 0: Curated Feed, 1: Live Radar, 2: Daily Sparks
 
   final List<String> _defaultCategories = [
     'All',
@@ -289,52 +293,84 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         const SizedBox(width: 8),
 
                         // Notification Bell
-                        GestureDetector(
-                          onTap: () => context.push('/inbox'),
-                          child: Stack(
-                            clipBehavior: Clip.none,
-                            children: [
-                              Container(
-                                width: 38,
-                                height: 38,
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? AppColors.darkElevated
-                                      : AppColors.white,
-                                  shape: BoxShape.circle,
-                                  border: Border.all(
-                                    color:
-                                        (isDark
-                                                ? const Color(0xFFF59E0B)
-                                                : const Color(0xFFD97706))
-                                            .withValues(alpha: 0.32),
-                                    width: 1.0,
-                                  ),
-                                ),
-                                child: Icon(
-                                  Icons.notifications_none_rounded,
-                                  size: 20,
-                                  color: primaryTextColor,
-                                ),
-                              ),
-                              Positioned(
-                                top: 2,
-                                right: 2,
-                                child: Container(
-                                  width: 10,
-                                  height: 10,
-                                  decoration: BoxDecoration(
-                                    color: AppColors.error,
-                                    shape: BoxShape.circle,
-                                    border: Border.all(
-                                      color: const Color(0xFFFFE082),
-                                      width: 1.4,
+                        Builder(
+                          builder: (context) {
+                            final unreadCount = ref.watch(
+                              unreadNotificationsCountProvider,
+                            );
+                            return GestureDetector(
+                              onTap: () {
+                                HapticFeedback.lightImpact();
+                                NotificationsSheet.show(context);
+                              },
+                              child: Stack(
+                                clipBehavior: Clip.none,
+                                children: [
+                                  Container(
+                                    width: 38,
+                                    height: 38,
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? AppColors.darkElevated
+                                          : AppColors.white,
+                                      shape: BoxShape.circle,
+                                      border: Border.all(
+                                        color:
+                                            (isDark
+                                                    ? const Color(0xFFF59E0B)
+                                                    : const Color(0xFFD97706))
+                                                .withValues(alpha: 0.32),
+                                        width: 1.0,
+                                      ),
+                                    ),
+                                    child: Icon(
+                                      Icons.notifications_none_rounded,
+                                      size: 20,
+                                      color: primaryTextColor,
                                     ),
                                   ),
-                                ),
+                                  if (unreadCount > 0)
+                                    Positioned(
+                                      top: -2,
+                                      right: -2,
+                                      child: Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 5,
+                                          vertical: 1.5,
+                                        ),
+                                        constraints: const BoxConstraints(
+                                          minWidth: 16,
+                                          minHeight: 16,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color: AppColors.error,
+                                          borderRadius: BorderRadius.circular(
+                                            10,
+                                          ),
+                                          border: Border.all(
+                                            color: isDark
+                                                ? AppColors.obsidian
+                                                : Colors.white,
+                                            width: 1.4,
+                                          ),
+                                        ),
+                                        alignment: Alignment.center,
+                                        child: Text(
+                                          unreadCount > 9
+                                              ? '9+'
+                                              : '$unreadCount',
+                                          style: const TextStyle(
+                                            color: Colors.white,
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w800,
+                                          ),
+                                        ),
+                                      ),
+                                    ),
+                                ],
                               ),
-                            ],
-                          ),
+                            );
+                          },
                         ),
                         const SizedBox(width: 8),
 
@@ -882,70 +918,101 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     ),
                   ),
 
-                  // ── Section: Experiences Header & Radar Toggle ──
+                  // ── Section: Mode Switcher (Circles | Sparks | Radar) ──
                   SliverToBoxAdapter(
                     child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 22, 20, 8),
-                      child: Row(
-                        mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
+                      child: Column(
+                        crossAxisAlignment: CrossAxisAlignment.start,
                         children: [
-                          Text(
-                            'All Experiences',
-                            style: AppTypography.titleMedium.copyWith(
-                              fontWeight: FontWeight.w800,
-                              fontSize: 16.5,
-                              color: primaryTextColor,
-                            ),
-                          ),
-                          GestureDetector(
-                            onTap: () {
-                              HapticFeedback.selectionClick();
-                              setState(
-                                () => _viewMode = _viewMode == 0 ? 1 : 0,
-                              );
-                            },
-                            child: Container(
-                              padding: const EdgeInsets.symmetric(
-                                horizontal: 10,
-                                vertical: 4,
+                          Row(
+                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
+                            children: [
+                              Text(
+                                _viewMode == 2
+                                    ? 'Daily Sparks'
+                                    : (_viewMode == 1
+                                          ? 'Live Area Radar'
+                                          : 'All Experiences'),
+                                style: AppTypography.titleMedium.copyWith(
+                                  fontWeight: FontWeight.w800,
+                                  fontSize: 17,
+                                  color: primaryTextColor,
+                                ),
                               ),
-                              decoration: BoxDecoration(
-                                color: _viewMode == 1
-                                    ? (isDark
-                                          ? AppColors.brightViolet
-                                          : AppColors.primaryPurple)
-                                    : (isDark
-                                          ? AppColors.darkElevated
-                                          : AppColors.creamElevated),
-                                borderRadius: BorderRadius.circular(14),
+                              Container(
+                                padding: const EdgeInsets.all(3),
+                                decoration: BoxDecoration(
+                                  color: isDark
+                                      ? AppColors.darkElevated
+                                      : AppColors.creamElevated,
+                                  borderRadius: BorderRadius.circular(18),
+                                ),
+                                child: Row(
+                                  mainAxisSize: MainAxisSize.min,
+                                  children: [
+                                    for (final mode in const [
+                                      (0, 'Circles', Icons.explore_rounded),
+                                      (2, 'Sparks', Icons.auto_awesome_rounded),
+                                      (1, 'Radar', Icons.radar_rounded),
+                                    ])
+                                      GestureDetector(
+                                        onTap: () {
+                                          HapticFeedback.selectionClick();
+                                          setState(() => _viewMode = mode.$1);
+                                        },
+                                        child: AnimatedContainer(
+                                          duration: const Duration(
+                                            milliseconds: 180,
+                                          ),
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            gradient: _viewMode == mode.$1
+                                                ? (mode.$1 == 2
+                                                      ? AppColors
+                                                            .sunsetCtaGradient
+                                                      : AppColors
+                                                            .purpleGradient)
+                                                : null,
+                                            borderRadius: BorderRadius.circular(
+                                              15,
+                                            ),
+                                          ),
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                mode.$3,
+                                                size: 13,
+                                                color: _viewMode == mode.$1
+                                                    ? Colors.white
+                                                    : mutedTextColor,
+                                              ),
+                                              const SizedBox(width: 4),
+                                              Text(
+                                                mode.$2,
+                                                style: AppTypography.labelSmall
+                                                    .copyWith(
+                                                      color:
+                                                          _viewMode == mode.$1
+                                                          ? Colors.white
+                                                          : mutedTextColor,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontSize: 11,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                      ),
+                                  ],
+                                ),
                               ),
-                              child: Row(
-                                children: [
-                                  Icon(
-                                    _viewMode == 1
-                                        ? Icons.map_rounded
-                                        : Icons.radar_rounded,
-                                    size: 13,
-                                    color: _viewMode == 1
-                                        ? Colors.white
-                                        : mutedTextColor,
-                                  ),
-                                  const SizedBox(width: 4),
-                                  Text(
-                                    _viewMode == 1
-                                        ? 'Show Cards'
-                                        : 'Live Radar',
-                                    style: AppTypography.labelSmall.copyWith(
-                                      color: _viewMode == 1
-                                          ? Colors.white
-                                          : mutedTextColor,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 11,
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
+                            ],
                           ),
                         ],
                       ),
@@ -1019,24 +1086,47 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                       ),
                     ),
 
-                  // ── Experiences List or Live Radar ──
-                  if (_viewMode == 1)
+                  // ── Quick Interest Lobby (Viral Quorum) ──
+                  if (_viewMode == 0)
+                    SliverToBoxAdapter(
+                      child: InterestLobbySection(location: userLoc),
+                    ),
+
+                  // ── Experiences List, Live Radar, or Daily Sparks ──
+                  if (_viewMode == 2)
+                    const SliverToBoxAdapter(child: SparksView())
+                  else if (_viewMode == 1)
                     SliverToBoxAdapter(
                       child: Padding(
                         padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
                         child: ActivityRadarMapCard(
                           location: userLoc,
                           onVenueSelected: (venue) {
-                            final match = allExperiences.firstWhere(
+                            final matches = allExperiences.where(
                               (e) => e.venueName.toLowerCase().contains(
                                 venue.name.toLowerCase(),
                               ),
-                              orElse: () => allExperiences.first,
                             );
-                            ExperienceDetailSheet.show(
-                              context,
-                              experience: match,
-                            );
+                            if (matches.isNotEmpty) {
+                              ExperienceDetailSheet.show(
+                                context,
+                                experience: matches.first,
+                              );
+                            } else {
+                              ScaffoldMessenger.of(context).showSnackBar(
+                                SnackBar(
+                                  behavior: SnackBarBehavior.floating,
+                                  content: Text(
+                                    'No circles at ${venue.name} yet — want to host one?',
+                                  ),
+                                  action: SnackBarAction(
+                                    label: 'Host Here',
+                                    onPressed: () =>
+                                        context.push('/create-circle'),
+                                  ),
+                                ),
+                              );
+                            }
                           },
                         ),
                       ),

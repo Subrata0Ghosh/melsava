@@ -56,6 +56,9 @@ class ExperienceModel {
   final double priceAmount;
   final String currency;
   final bool isRecurring;
+  final bool isGenderBalanced;
+  final int menJoined;
+  final int womenJoined;
   final String moderationStatus;
   final String? reputationLevel;
   final bool isNewHost;
@@ -93,6 +96,9 @@ class ExperienceModel {
     this.priceAmount = 0.0,
     this.currency = 'INR',
     this.isRecurring = false,
+    this.isGenderBalanced = false,
+    this.menJoined = 0,
+    this.womenJoined = 0,
     this.moderationStatus = 'approved',
     this.reputationLevel,
     bool? isNewHost,
@@ -169,6 +175,9 @@ class ExperienceModel {
     double? priceAmount,
     String? currency,
     bool? isRecurring,
+    bool? isGenderBalanced,
+    int? menJoined,
+    int? womenJoined,
     String? moderationStatus,
     String? reputationLevel,
     bool? isNewHost,
@@ -215,6 +224,9 @@ class ExperienceModel {
       priceAmount: priceAmount ?? this.priceAmount,
       currency: currency ?? this.currency,
       isRecurring: isRecurring ?? this.isRecurring,
+      isGenderBalanced: isGenderBalanced ?? this.isGenderBalanced,
+      menJoined: menJoined ?? this.menJoined,
+      womenJoined: womenJoined ?? this.womenJoined,
       moderationStatus: moderationStatus ?? this.moderationStatus,
       reputationLevel: reputationLevel ?? this.reputationLevel,
       isNewHost: isNewHost ?? this.isNewHost,
@@ -255,6 +267,9 @@ class ExperienceModel {
       'priceAmount': priceAmount,
       'currency': currency,
       'isRecurring': isRecurring,
+      'isGenderBalanced': isGenderBalanced,
+      'menJoined': menJoined,
+      'womenJoined': womenJoined,
       'moderationStatus': moderationStatus,
       'reputationLevel': reputationLevel,
       'isNewHost': isNewHost,
@@ -308,6 +323,9 @@ class ExperienceModel {
       priceAmount: (json['priceAmount'] as num?)?.toDouble() ?? 0.0,
       currency: json['currency'] as String? ?? 'INR',
       isRecurring: json['isRecurring'] as bool? ?? false,
+      isGenderBalanced: json['isGenderBalanced'] as bool? ?? false,
+      menJoined: json['menJoined'] as int? ?? 0,
+      womenJoined: json['womenJoined'] as int? ?? 0,
       moderationStatus: json['moderationStatus'] as String? ?? 'approved',
       reputationLevel: repLevel,
       isNewHost:

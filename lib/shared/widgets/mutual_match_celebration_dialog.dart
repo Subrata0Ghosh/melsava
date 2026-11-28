@@ -17,6 +17,9 @@ class MutualMatchCelebrationDialog extends StatefulWidget {
   final String matchAvatarUrl;
   final String mutualIntention; // 'Exploring Dating' or 'Friendship'
   final String experienceTitle;
+  final String? connectionId;
+  final String? conversationId;
+  final String? partnerId;
 
   const MutualMatchCelebrationDialog({
     super.key,
@@ -26,6 +29,9 @@ class MutualMatchCelebrationDialog extends StatefulWidget {
     required this.matchAvatarUrl,
     required this.mutualIntention,
     required this.experienceTitle,
+    this.connectionId,
+    this.conversationId,
+    this.partnerId,
   });
 
   static Future<void> show(
@@ -36,6 +42,9 @@ class MutualMatchCelebrationDialog extends StatefulWidget {
     required String matchAvatarUrl,
     required String mutualIntention,
     required String experienceTitle,
+    String? connectionId,
+    String? conversationId,
+    String? partnerId,
   }) {
     return showDialog(
       context: context,
@@ -47,6 +56,9 @@ class MutualMatchCelebrationDialog extends StatefulWidget {
         matchAvatarUrl: matchAvatarUrl,
         mutualIntention: mutualIntention,
         experienceTitle: experienceTitle,
+        connectionId: connectionId,
+        conversationId: conversationId,
+        partnerId: partnerId,
       ),
     );
   }
@@ -335,7 +347,16 @@ class _MutualMatchCelebrationDialogState
                   GestureDetector(
                     onTap: () {
                       Navigator.of(context).pop();
-                      context.push('/chat/${widget.matchName}');
+                      context.push(
+                        '/chat/${widget.matchName}',
+                        extra: {
+                          'connectionId': widget.connectionId,
+                          'conversationId': widget.conversationId,
+                          'partnerId': widget.partnerId,
+                          'partnerAvatar': widget.matchAvatarUrl,
+                          'experienceName': widget.experienceTitle,
+                        },
+                      );
                     },
                     child: Container(
                       height: 52,

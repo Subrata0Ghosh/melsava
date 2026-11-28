@@ -2,6 +2,7 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:share_plus/share_plus.dart';
 import '../../../app/theme_provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
@@ -9,9 +10,11 @@ import '../../../core/services/location_providers.dart';
 import '../../../shared/widgets/app_smart_image.dart';
 import '../../../shared/widgets/confirmation_dialog.dart';
 import '../../../shared/widgets/botanical_leaf_decoration.dart';
+import '../../../shared/widgets/locked_feature_sheet.dart';
 import '../../auth/domain/app_user.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../connections/data/connections_repository.dart';
+import '../../entitlements/domain/entitlement_models.dart';
 import '../../experiences/data/experiences_repository.dart';
 import '../../experiences/presentation/experience_detail_sheet.dart';
 import '../../reviews/data/reviews_repository.dart';
@@ -672,6 +675,215 @@ class ProfileScreen extends ConsumerWidget {
                               ),
                             ],
                           ),
+                        ),
+                      ),
+
+                      const SizedBox(height: 14),
+
+                      // ── Referral & Early-Access Perks Card ──
+                      Container(
+                        padding: const EdgeInsets.all(16),
+                        decoration: BoxDecoration(
+                          color: cardBg,
+                          borderRadius: BorderRadius.circular(22),
+                          border: Border.all(
+                            color:
+                                (isDark
+                                        ? AppColors.brightViolet
+                                        : AppColors.primaryPurple)
+                                    .withValues(alpha: 0.28),
+                            width: 1.0,
+                          ),
+                          boxShadow: [
+                            BoxShadow(
+                              color: Colors.black.withValues(
+                                alpha: isDark ? 0.28 : 0.04,
+                              ),
+                              blurRadius: 14,
+                              offset: const Offset(0, 4),
+                            ),
+                          ],
+                        ),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Row(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Container(
+                                  width: 42,
+                                  height: 42,
+                                  decoration: BoxDecoration(
+                                    gradient: AppColors.purpleGradient,
+                                    borderRadius: BorderRadius.circular(14),
+                                  ),
+                                  child: const Icon(
+                                    Icons.card_giftcard_rounded,
+                                    size: 20,
+                                    color: Colors.white,
+                                  ),
+                                ),
+                                const SizedBox(width: 12),
+                                Expanded(
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Container(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 8,
+                                          vertical: 2,
+                                        ),
+                                        decoration: BoxDecoration(
+                                          color:
+                                              (isDark
+                                                      ? AppColors.brightViolet
+                                                      : AppColors.primaryPurple)
+                                                  .withValues(alpha: 0.14),
+                                          borderRadius: BorderRadius.circular(
+                                            8,
+                                          ),
+                                        ),
+                                        child: Text(
+                                          'EARLY ACCESS',
+                                          style: TextStyle(
+                                            fontSize: 9.5,
+                                            fontWeight: FontWeight.w800,
+                                            letterSpacing: 0.6,
+                                            color: isDark
+                                                ? AppColors.brightViolet
+                                                : AppColors.primaryPurple,
+                                          ),
+                                        ),
+                                      ),
+                                      const SizedBox(height: 5),
+                                      Text(
+                                        'Invite Friends & Unlock Perks',
+                                        style: TextStyle(
+                                          color: primaryTextColor,
+                                          fontWeight: FontWeight.w800,
+                                          fontSize: 14,
+                                        ),
+                                      ),
+                                      const SizedBox(height: 3),
+                                      Text(
+                                        'Bring trusted friends along and claim complimentary +1 Friend Passes.',
+                                        style: TextStyle(
+                                          color: mutedTextColor,
+                                          fontSize: 11.8,
+                                          height: 1.35,
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 14),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: OutlinedButton.icon(
+                                    onPressed: () async {
+                                      HapticFeedback.lightImpact();
+                                      final uid = user?.id ?? 'MELSAVA';
+                                      final cleanUid = uid.replaceAll('-', '');
+                                      final code = cleanUid
+                                          .substring(
+                                            0,
+                                            cleanUid.length.clamp(0, 6),
+                                          )
+                                          .toUpperCase();
+                                      final inviteText =
+                                          'Join me on MELSAVA for curated local coffee walks, games & social circles! Use my invite code: $code · https://melsava.app';
+                                      await Clipboard.setData(
+                                        ClipboardData(text: inviteText),
+                                      );
+                                      try {
+                                        await Share.share(inviteText);
+                                      } catch (_) {}
+                                      if (!context.mounted) return;
+                                      ScaffoldMessenger.of(
+                                        context,
+                                      ).showSnackBar(
+                                        SnackBar(
+                                          behavior: SnackBarBehavior.floating,
+                                          content: Text(
+                                            'Invite code $code copied!',
+                                          ),
+                                        ),
+                                      );
+                                    },
+                                    style: OutlinedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 11,
+                                      ),
+                                      foregroundColor: isDark
+                                          ? AppColors.darkTextPrimary
+                                          : AppColors.primaryPurple,
+                                      side: BorderSide(
+                                        color:
+                                            (isDark
+                                                    ? AppColors.brightViolet
+                                                    : AppColors.primaryPurple)
+                                                .withValues(alpha: 0.42),
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.share_rounded,
+                                      size: 16,
+                                    ),
+                                    label: const Text(
+                                      'Share Invite',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: ElevatedButton.icon(
+                                    onPressed: () {
+                                      LockedFeatureSheet.ensureUnlocked(
+                                        context,
+                                        ref,
+                                        featureKey: FeatureGateKeys.friendPlusOne,
+                                      );
+                                    },
+                                    style: ElevatedButton.styleFrom(
+                                      padding: const EdgeInsets.symmetric(
+                                        vertical: 11,
+                                      ),
+                                      backgroundColor: isDark
+                                          ? AppColors.brightViolet
+                                          : AppColors.primaryPurple,
+                                      foregroundColor: Colors.white,
+                                      elevation: 0,
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(14),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.workspace_premium_rounded,
+                                      size: 16,
+                                    ),
+                                    label: const Text(
+                                      'Claim Free Pass',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ],
                         ),
                       ),
 
