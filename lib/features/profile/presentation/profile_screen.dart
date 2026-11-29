@@ -3,10 +3,12 @@ import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:share_plus/share_plus.dart';
+import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../app/theme_provider.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/services/location_providers.dart';
+import '../../../core/services/supabase_service.dart';
 import '../../../shared/widgets/app_smart_image.dart';
 import '../../../shared/widgets/confirmation_dialog.dart';
 import '../../../shared/widgets/botanical_leaf_decoration.dart';
@@ -14,6 +16,7 @@ import '../../../shared/widgets/locked_feature_sheet.dart';
 import '../../auth/domain/app_user.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../connections/data/connections_repository.dart';
+import '../../entitlements/data/entitlements_repository.dart';
 import '../../entitlements/domain/entitlement_models.dart';
 import '../../experiences/data/experiences_repository.dart';
 import '../../experiences/presentation/experience_detail_sheet.dart';
@@ -786,14 +789,21 @@ class ProfileScreen extends ConsumerWidget {
                                   child: OutlinedButton.icon(
                                     onPressed: () async {
                                       HapticFeedback.lightImpact();
+                                      final stats = ref
+                                          .read(referralStatsProvider)
+                                          .valueOrNull;
                                       final uid = user?.id ?? 'MELSAVA';
                                       final cleanUid = uid.replaceAll('-', '');
-                                      final code = cleanUid
-                                          .substring(
-                                            0,
-                                            cleanUid.length.clamp(0, 6),
-                                          )
-                                          .toUpperCase();
+                                      final code =
+                                          stats != null &&
+                                              stats.referralCode.isNotEmpty
+                                          ? stats.referralCode
+                                          : cleanUid
+                                                .substring(
+                                                  0,
+                                                  cleanUid.length.clamp(0, 6),
+                                                )
+                                                .toUpperCase();
                                       final inviteText =
                                           'Join me on MELSAVA for curated local coffee walks, games & social circles! Use my invite code: $code · https://melsava.app';
                                       await Clipboard.setData(
@@ -815,6 +825,7 @@ class ProfileScreen extends ConsumerWidget {
                                       );
                                     },
                                     style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 42),
                                       padding: const EdgeInsets.symmetric(
                                         vertical: 11,
                                       ),
@@ -856,6 +867,7 @@ class ProfileScreen extends ConsumerWidget {
                                       );
                                     },
                                     style: ElevatedButton.styleFrom(
+                                      minimumSize: const Size(0, 42),
                                       padding: const EdgeInsets.symmetric(
                                         vertical: 11,
                                       ),
@@ -882,6 +894,53 @@ class ProfileScreen extends ConsumerWidget {
                                   ),
                                 ),
                               ],
+                            ),
+                            Consumer(
+                              builder: (context, ref, _) {
+                                final refStats = ref
+                                    .watch(referralStatsProvider)
+                                    .valueOrNull;
+                                if (refStats == null) {
+                                  return const SizedBox.shrink();
+                                }
+                                return Padding(
+                                  padding: const EdgeInsets.only(top: 10),
+                                  child: Row(
+                                    children: [
+                                      Text(
+                                        'Code: ${refStats.referralCode} · ${refStats.invitedCount} joined',
+                                        style: TextStyle(
+                                          color: mutedTextColor,
+                                          fontSize: 11.5,
+                                          fontWeight: FontWeight.w600,
+                                        ),
+                                      ),
+                                      const Spacer(),
+                                      if (!refStats.alreadyRedeemed)
+                                        GestureDetector(
+                                          onTap: () => _showRedeemInviteDialog(
+                                            context,
+                                            ref,
+                                            isDark,
+                                            primaryTextColor,
+                                            mutedTextColor,
+                                            cardBg,
+                                          ),
+                                          child: Text(
+                                            'Enter friend\'s code →',
+                                            style: TextStyle(
+                                              color: isDark
+                                                  ? AppColors.brightViolet
+                                                  : AppColors.primaryPurple,
+                                              fontSize: 11.5,
+                                              fontWeight: FontWeight.w700,
+                                            ),
+                                          ),
+                                        ),
+                                    ],
+                                  ),
+                                );
+                              },
                             ),
                           ],
                         ),
@@ -1616,6 +1675,145 @@ class ProfileScreen extends ConsumerWidget {
         );
       },
     );
+  }
+
+  Future<void> _showRedeemInviteDialog(
+    BuildContext context,
+    WidgetRef ref,
+    bool isDark,
+    Color primaryColor,
+    Color mutedColor,
+    Color cardBg,
+  ) async {
+    final codeCtrl = TextEditingController();
+    bool submitting = false;
+    String? errMsg;
+
+    await showDialog<void>(
+      context: context,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setDialogState) => AlertDialog(
+          backgroundColor: cardBg,
+          shape: RoundedRectangleBorder(
+            borderRadius: BorderRadius.circular(22),
+          ),
+          title: Text(
+            'Redeem Invite Code',
+            style: TextStyle(
+              color: primaryColor,
+              fontWeight: FontWeight.w800,
+              fontSize: 17.5,
+            ),
+          ),
+          content: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Text(
+                'Enter your friend\'s 6-character invite code so both of you receive free +1 Friend & Sparks passes.',
+                style: TextStyle(color: mutedColor, fontSize: 12.5, height: 1.4),
+              ),
+              const SizedBox(height: 12),
+              TextField(
+                controller: codeCtrl,
+                textCapitalization: TextCapitalization.characters,
+                style: TextStyle(
+                  color: primaryColor,
+                  fontWeight: FontWeight.w700,
+                  letterSpacing: 1.4,
+                ),
+                decoration: InputDecoration(
+                  hintText: 'e.g. A1B2C3',
+                  hintStyle: TextStyle(color: mutedColor),
+                ),
+              ),
+              if (errMsg != null) ...[
+                const SizedBox(height: 8),
+                Text(
+                  errMsg!,
+                  style: const TextStyle(color: AppColors.error, fontSize: 12),
+                ),
+              ],
+            ],
+          ),
+          actions: [
+            TextButton(
+              onPressed: submitting ? null : () => Navigator.of(ctx).pop(),
+              child: Text('Cancel', style: TextStyle(color: mutedColor)),
+            ),
+            ElevatedButton(
+              style: ElevatedButton.styleFrom(
+                minimumSize: const Size(0, 40),
+                backgroundColor: isDark
+                    ? AppColors.brightViolet
+                    : AppColors.primaryPurple,
+                foregroundColor: Colors.white,
+                shape: RoundedRectangleBorder(
+                  borderRadius: BorderRadius.circular(12),
+                ),
+              ),
+              onPressed: submitting
+                  ? null
+                  : () async {
+                      final code = codeCtrl.text.trim();
+                      if (code.length < 4) {
+                        setDialogState(
+                          () => errMsg = 'Enter a valid 6-character code.',
+                        );
+                        return;
+                      }
+                      setDialogState(() {
+                        submitting = true;
+                        errMsg = null;
+                      });
+                      try {
+                        await SupabaseService.client!.rpc(
+                          'redeem_referral_code',
+                          params: {'p_code': code},
+                        );
+                        ref.invalidate(referralStatsProvider);
+                        ref.invalidate(entitlementsProvider);
+                        if (!ctx.mounted) return;
+                        Navigator.of(ctx).pop();
+                        if (context.mounted) {
+                          ScaffoldMessenger.of(context).showSnackBar(
+                            const SnackBar(
+                              behavior: SnackBarBehavior.floating,
+                              backgroundColor: Color(0xFF10B981),
+                              content: Text(
+                                '🎁 Code redeemed! Free Friend & Sparks passes unlocked.',
+                              ),
+                            ),
+                          );
+                        }
+                      } on PostgrestException catch (e) {
+                        setDialogState(() {
+                          submitting = false;
+                          errMsg = e.message;
+                        });
+                      } catch (e) {
+                        setDialogState(() {
+                          submitting = false;
+                          errMsg = e.toString().replaceFirst('Exception: ', '');
+                        });
+                      }
+                    },
+              child: submitting
+                  ? const SizedBox(
+                      width: 16,
+                      height: 16,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: Colors.white,
+                      ),
+                    )
+                  : const Text('Redeem'),
+            ),
+          ],
+        ),
+      ),
+    );
+    codeCtrl.dispose();
   }
 
   static Widget _buildStatCol(

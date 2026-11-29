@@ -76,6 +76,19 @@ class _LiveExperienceScreenState extends ConsumerState<LiveExperienceScreen>
       backgroundColor: Colors.transparent,
       isScrollControlled: true,
       builder: (sheetContext) {
+        final isDark = Theme.of(sheetContext).brightness == Brightness.dark;
+        final sheetBg = isDark ? const Color(0xFF1B1429) : AppColors.white;
+        final titleColor = isDark ? Colors.white : AppColors.deepPlum;
+        final subColor = isDark
+            ? Colors.white.withValues(alpha: 0.7)
+            : AppColors.mutedText;
+        final tileBg = isDark
+            ? Colors.white.withValues(alpha: 0.06)
+            : AppColors.warmIvory;
+        final tileBorder = isDark
+            ? Colors.white.withValues(alpha: 0.08)
+            : AppColors.divider;
+
         return StatefulBuilder(
           builder: (sheetContext, setSheetState) {
             final totalCount = attendees.length;
@@ -83,13 +96,13 @@ class _LiveExperienceScreenState extends ConsumerState<LiveExperienceScreen>
             return Container(
               padding: const EdgeInsets.fromLTRB(20, 12, 20, 34),
               decoration: BoxDecoration(
-                color: const Color(0xFF1B1429),
+                color: sheetBg,
                 borderRadius: const BorderRadius.vertical(
                   top: Radius.circular(28),
                 ),
                 boxShadow: [
                   BoxShadow(
-                    color: Colors.black.withValues(alpha: 0.5),
+                    color: Colors.black.withValues(alpha: isDark ? 0.5 : 0.12),
                     blurRadius: 32,
                     offset: const Offset(0, -6),
                   ),
@@ -104,7 +117,7 @@ class _LiveExperienceScreenState extends ConsumerState<LiveExperienceScreen>
                       width: 40,
                       height: 4.5,
                       decoration: BoxDecoration(
-                        color: Colors.white24,
+                        color: subColor.withValues(alpha: 0.35),
                         borderRadius: BorderRadius.circular(3),
                       ),
                     ),
@@ -119,7 +132,7 @@ class _LiveExperienceScreenState extends ConsumerState<LiveExperienceScreen>
                           Text(
                             'Meetup Circle',
                             style: AppTypography.titleMedium.copyWith(
-                              color: Colors.white,
+                              color: titleColor,
                               fontWeight: FontWeight.w800,
                               fontSize: 18,
                             ),
@@ -127,10 +140,7 @@ class _LiveExperienceScreenState extends ConsumerState<LiveExperienceScreen>
                           const SizedBox(height: 3),
                           Text(
                             '$totalCount participant${totalCount == 1 ? '' : 's'} in this session',
-                            style: TextStyle(
-                              color: Colors.white.withValues(alpha: 0.7),
-                              fontSize: 12.5,
-                            ),
+                            style: TextStyle(color: subColor, fontSize: 12.5),
                           ),
                         ],
                       ),
@@ -213,11 +223,9 @@ class _LiveExperienceScreenState extends ConsumerState<LiveExperienceScreen>
                           vertical: 8,
                         ),
                         decoration: BoxDecoration(
-                          color: Colors.white.withValues(alpha: 0.06),
+                          color: tileBg,
                           borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.08),
-                          ),
+                          border: Border.all(color: tileBorder),
                         ),
                         child: Row(
                           children: [
@@ -242,8 +250,8 @@ class _LiveExperienceScreenState extends ConsumerState<LiveExperienceScreen>
                                     isMe
                                         ? '${attendee.displayName} (You)'
                                         : attendee.displayName,
-                                    style: const TextStyle(
-                                      color: Colors.white,
+                                    style: TextStyle(
+                                      color: titleColor,
                                       fontWeight: FontWeight.w700,
                                       fontSize: 14,
                                     ),
@@ -252,8 +260,8 @@ class _LiveExperienceScreenState extends ConsumerState<LiveExperienceScreen>
                                     attendee.role,
                                     style: TextStyle(
                                       color: attendee.role == 'Host'
-                                          ? const Color(0xFFFBBF24)
-                                          : Colors.white60,
+                                          ? const Color(0xFFD97706)
+                                          : subColor,
                                       fontWeight: FontWeight.w500,
                                       fontSize: 11.5,
                                     ),

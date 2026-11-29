@@ -3,6 +3,7 @@ import 'package:flutter/foundation.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:shared_preferences/shared_preferences.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
+import '../../../core/services/location_providers.dart';
 import '../../../core/services/supabase_service.dart';
 import '../../../shared/models/experience_model.dart';
 import '../../auth/domain/app_user.dart';
@@ -451,10 +452,120 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
       isGenderBalanced: (row['is_gender_balanced'] as bool?) ?? false,
       menJoined: menJoined,
       womenJoined: womenJoined,
+      venueLat: (row['venue_lat'] as num?)?.toDouble(),
+      venueLng: (row['venue_lng'] as num?)?.toDouble(),
+      isBoosted: (row['is_boosted'] as bool?) ?? false,
+      boostedUntil: row['boosted_until'] != null
+          ? DateTime.tryParse(row['boosted_until'].toString())?.toLocal()
+          : null,
       moderationStatus: (row['moderation_status'] as String?) ?? 'approved',
       reputationLevel: row['reputation_level'] as String?,
       isNewHost: row['is_new_host'] as bool?,
     );
+  }
+
+  /// Matches both UI summary labels (`Social`, `Outdoors`, `Arts & Culture`, `Travel`, `Food`, `Wellness`)
+  /// and exact Supabase `activity_categories` names (`Coffee & Conversation`, `Nature Walks`, etc.).
+  static bool matchesCategoryKey(ExperienceModel exp, String categoryFilter) {
+    final key = categoryFilter.trim().toLowerCase();
+    if (key.isEmpty || key == 'all') return true;
+    final expCat = exp.categoryName.toLowerCase();
+    final searchable = '${exp.title} ${exp.description} $expCat'.toLowerCase();
+
+    if (expCat == key || expCat.contains(key)) return true;
+
+    switch (key) {
+      case 'social':
+      case 'social & cafés':
+        return expCat.contains('coffee') ||
+            expCat.contains('board game') ||
+            expCat.contains('food') ||
+            expCat.contains('book') ||
+            expCat.contains('volunteer') ||
+            expCat.contains('cultural');
+      case 'outdoors':
+      case 'travel':
+        return expCat.contains('nature') ||
+            expCat.contains('hik') ||
+            expCat.contains('walk') ||
+            expCat.contains('photo') ||
+            searchable.contains('walk') ||
+            searchable.contains('trek') ||
+            searchable.contains('trail');
+      case 'sports':
+        return expCat.contains('sport') ||
+            expCat.contains('fitness') ||
+            expCat.contains('board game');
+      case 'arts & culture':
+      case 'arts':
+        return expCat.contains('art') ||
+            expCat.contains('cultur') ||
+            expCat.contains('photo') ||
+            expCat.contains('music') ||
+            expCat.contains('book');
+      case 'food':
+        return expCat.contains('food') ||
+            expCat.contains('coffee') ||
+            searchable.contains('brunch') ||
+            searchable.contains('tea');
+      case 'wellness':
+        return expCat.contains('well') ||
+            expCat.contains('nature') ||
+            expCat.contains('volunteer') ||
+            searchable.contains('yoga') ||
+            searchable.contains('meditat') ||
+            searchable.contains('mindful') ||
+            searchable.contains('morning');
+      default:
+        return false;
+    }
+  }
+
+  /// Matches `Explore by Intent` cards (`Friendship`, `Activity Partner`, `Dating`, `Serious Relationship`)
+  /// cleanly against real categories, descriptions, and Balanced 50/50 circles.
+  static bool matchesIntentKey(ExperienceModel exp, String? intent) {
+    if (intent == null || intent.trim().isEmpty) return true;
+    final cat = exp.categoryName.toLowerCase();
+    final text = '${exp.title} ${exp.description} $cat'.toLowerCase();
+
+    switch (intent) {
+      case 'Friendship':
+        return cat.contains('coffee') ||
+            cat.contains('board') ||
+            cat.contains('book') ||
+            cat.contains('volunteer') ||
+            cat.contains('cultural') ||
+            cat.contains('learning') ||
+            cat.contains('food') ||
+            cat.contains('nature');
+      case 'Activity Partner':
+        return cat.contains('sport') ||
+            cat.contains('nature') ||
+            cat.contains('photo') ||
+            cat.contains('art') ||
+            cat.contains('board') ||
+            cat.contains('music') ||
+            cat.contains('learning');
+      case 'Dating':
+        return exp.isGenderBalanced ||
+            cat.contains('coffee') ||
+            cat.contains('food') ||
+            cat.contains('board') ||
+            cat.contains('photo') ||
+            text.contains('dating') ||
+            text.contains('conversations') ||
+            text.contains('icebreaker');
+      case 'Serious Relationship':
+        return exp.isGenderBalanced ||
+            cat.contains('coffee') ||
+            cat.contains('book') ||
+            cat.contains('cultural') ||
+            cat.contains('art') ||
+            text.contains('genuine') ||
+            text.contains('meaningful');
+      default:
+        return true;
+    }
   }
 
   /// Pure, inexpensive personalization & filter helper (also directly unit-tested).
@@ -483,8 +594,7 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
       }
 
       if (catFilter.isNotEmpty && catFilter != 'all') {
-        final expCat = exp.categoryName.toLowerCase();
-        if (expCat != catFilter && !expCat.contains(catFilter)) {
+        if (!matchesCategoryKey(exp, catFilter)) {
           return false;
         }
       }
@@ -572,6 +682,10 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
       // Prevents established hosts from monopolizing Discover solely from accumulated history.
       if (exp.isNewHost) {
         score += 2;
+      }
+      // Host boost highlight priority
+      if (exp.isBoostedActive) {
+        score += 6;
       }
       // Available spots bonus
       if (exp.spotsLeft > 0) {
@@ -667,6 +781,7 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
           .from('experiences')
           .select(
             'id, title, description, cover_image_url, city, area, venue_name, venue_address, '
+            'venue_lat, venue_lng, is_boosted, boosted_until, '
             'is_online, max_participants, status, starts_at, ends_at, duration_minutes, '
             'cancellation_policy, host_id, is_free, price_amount, is_recurring, is_gender_balanced, moderation_status, '
             'activity_categories(name, icon, color), '
@@ -763,8 +878,9 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
         .from('experiences')
         .select(
           'id, title, description, cover_image_url, city, area, venue_name, venue_address, '
+          'venue_lat, venue_lng, is_boosted, boosted_until, '
           'is_online, max_participants, status, starts_at, ends_at, duration_minutes, '
-          'cancellation_policy, host_id, is_free, price_amount, is_recurring, moderation_status, '
+          'cancellation_policy, host_id, is_free, price_amount, is_recurring, is_gender_balanced, moderation_status, '
           'activity_categories(name, icon, color), '
           'profiles!experiences_host_id_fkey(id, display_name, avatar_url, bio)',
         )
@@ -775,19 +891,25 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
     final results = await Future.wait([
       _fetchCounts(client, [experienceId]),
       _fetchUserMemberships(client, [experienceId]),
+      _fetchGenderBreakdown(client, [experienceId]),
     ]);
 
     final countsMap = results[0] as Map<String, ({int joined, int waitlisted})>;
     final membershipMap =
         results[1]
             as Map<String, ({MembershipStatus status, DateTime? joinedAt})>;
+    final genderMap =
+        results[2] as Map<String, ({int men, int women})>;
     final counts = countsMap[experienceId];
     final member = membershipMap[experienceId];
+    final genders = genderMap[experienceId];
 
     return _mapRowToModel(
       map,
       joinedCount: counts?.joined ?? 0,
       waitlistCount: counts?.waitlisted ?? 0,
+      menJoined: genders?.men ?? 0,
+      womenJoined: genders?.women ?? 0,
       membershipStatus: member?.status ?? MembershipStatus.none,
       joinedAt: member?.joinedAt,
     );
@@ -809,9 +931,10 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
         .select(
           'status, joined_at, experience_id, '
           'experiences('
-          '  id, title, description, cover_image_url, city, venue_name, venue_address, '
+          '  id, title, description, cover_image_url, city, area, venue_name, venue_address, '
+          '  venue_lat, venue_lng, is_boosted, boosted_until, '
           '  is_online, max_participants, status, starts_at, ends_at, duration_minutes, '
-          '  cancellation_policy, host_id, '
+          '  cancellation_policy, host_id, is_free, price_amount, is_recurring, is_gender_balanced, '
           '  activity_categories(name, icon, color), '
           '  profiles!experiences_host_id_fkey(id, display_name, avatar_url, bio)'
           ')',
@@ -833,16 +956,26 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
         .map((r) => (r['experiences'] as Map)['id'].toString())
         .toSet()
         .toList();
-    final countsMap = await _fetchCounts(client, expIds);
+    final countsAndGenders = await Future.wait([
+      _fetchCounts(client, expIds),
+      _fetchGenderBreakdown(client, expIds),
+    ]);
+    final countsMap =
+        countsAndGenders[0] as Map<String, ({int joined, int waitlisted})>;
+    final genderMap =
+        countsAndGenders[1] as Map<String, ({int men, int women})>;
 
     final models = rawRows.map((memberRow) {
       final expMap = Map<String, dynamic>.from(memberRow['experiences'] as Map);
       final id = expMap['id'].toString();
       final counts = countsMap[id];
+      final genders = genderMap[id];
       return _mapRowToModel(
         expMap,
         joinedCount: counts?.joined ?? 0,
         waitlistCount: counts?.waitlisted ?? 0,
+        menJoined: genders?.men ?? 0,
+        womenJoined: genders?.women ?? 0,
         membershipStatus: MembershipStatus.fromDb(
           memberRow['status']?.toString(),
         ),
@@ -1015,6 +1148,7 @@ class SupabaseExperiencesRepository implements ExperiencesRepository {
           .from('experiences')
           .select(
             'id, title, description, cover_image_url, city, area, venue_name, venue_address, '
+            'venue_lat, venue_lng, is_boosted, boosted_until, '
             'is_online, max_participants, status, starts_at, ends_at, duration_minutes, '
             'cancellation_policy, host_id, is_free, price_amount, is_recurring, is_gender_balanced, moderation_status, '
             'activity_categories(name, icon, color), '
@@ -1128,9 +1262,13 @@ final publishedExperiencesProvider = FutureProvider<List<ExperienceModel>>((
   final repo = ref.watch(experiencesRepositoryProvider);
   final filter = ref.watch(discoveryFilterProvider);
   final user = ref.watch(currentUserProvider);
+  final userLoc = ref.watch(userLocationProvider);
+  final effectiveUser = (user != null && userLoc.city.trim().isNotEmpty)
+      ? user.copyWith(city: userLoc.city)
+      : user;
   return repo.fetchPublishedUpcomingExperiences(
     filter: filter,
-    currentUser: user,
+    currentUser: effectiveUser,
   );
 });
 
@@ -1170,6 +1308,16 @@ class ExperienceActionController {
     return result;
   }
 
+  Future<void> boostExperience(String experienceId) async {
+    final client = SupabaseService.client;
+    if (!SupabaseService.isConfigured || client == null) return;
+    await client.rpc(
+      'boost_experience',
+      params: {'p_experience_id': experienceId},
+    );
+    _invalidateAll(experienceId);
+  }
+
   void _invalidateAll(String experienceId) {
     _ref.invalidate(publishedExperiencesProvider);
     _ref.invalidate(myExperiencesProvider);
@@ -1187,9 +1335,13 @@ final newInYourAreaExperiencesProvider = FutureProvider<List<ExperienceModel>>((
   ref,
 ) {
   final user = ref.watch(currentUserProvider);
+  final userLoc = ref.watch(userLocationProvider);
+  final effectiveCity = userLoc.city.trim().isNotEmpty
+      ? userLoc.city.trim()
+      : user?.city;
   return ref
       .watch(experiencesRepositoryProvider)
-      .fetchNewInYourArea(city: user?.city);
+      .fetchNewInYourArea(city: effectiveCity);
 });
 
 final pendingExperiencesProvider = FutureProvider<List<ExperienceModel>>((ref) {

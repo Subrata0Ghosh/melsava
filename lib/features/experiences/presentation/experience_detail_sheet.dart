@@ -5,14 +5,19 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:intl/intl.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/services/location_providers.dart';
+import '../../../core/services/worldwide_location_service.dart';
 import '../../../shared/models/experience_model.dart';
 import '../../../shared/widgets/app_smart_image.dart';
 import '../../../shared/widgets/botanical_leaf_decoration.dart';
 import '../../../shared/widgets/confirmation_dialog.dart';
 import '../../../shared/widgets/experience_share_sheet.dart';
+import '../../../shared/widgets/full_screen_radar_map_sheet.dart';
+import '../../../shared/widgets/locked_feature_sheet.dart';
 import '../../../shared/widgets/report_dialog.dart';
 import '../../../shared/widgets/trending_badge.dart';
 import '../../connections/data/connections_repository.dart';
+import '../../entitlements/domain/entitlement_models.dart';
 import '../../profile/presentation/widgets/host_trust_card.dart';
 import '../data/bookmarks_provider.dart';
 import '../data/experiences_repository.dart';
@@ -82,6 +87,61 @@ class ExperienceDetailSheet extends ConsumerStatefulWidget {
 
 class _ExperienceDetailSheetState extends ConsumerState<ExperienceDetailSheet> {
   bool _isCancelling = false;
+  bool _isBoosting = false;
+
+  Future<void> _boostCircle(ExperienceModel exp) async {
+    if (_isBoosting) return;
+    final unlocked = await LockedFeatureSheet.ensureUnlocked(
+      context,
+      ref,
+      featureKey: FeatureGateKeys.circleBoost,
+    );
+    if (!unlocked || !mounted) return;
+
+    setState(() => _isBoosting = true);
+    try {
+      await ref.read(experienceActionControllerProvider).boostExperience(exp.id);
+      if (!mounted) return;
+      setState(() => _isBoosting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: Color(0xFFF59E0B),
+          content: Text(
+            '⚡ Circle boosted! Highlighted in Trending & local discovery for 7 days.',
+          ),
+        ),
+      );
+    } catch (e) {
+      if (!mounted) return;
+      setState(() => _isBoosting = false);
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.error,
+          content: Text(
+            e.toString().replaceAll('Exception: ', '').trim(),
+          ),
+        ),
+      );
+    }
+  }
+
+  Future<void> _openVenueMap(ExperienceModel exp) async {
+    final userLoc = ref.read(userLocationProvider);
+    final lat = exp.venueLat ?? userLoc.lat;
+    final lng = exp.venueLng ?? userLoc.lon;
+    await FullScreenRadarMapSheet.show(
+      context,
+      location: WorldLocation(
+        name: exp.venueName.isNotEmpty ? exp.venueName : exp.city,
+        city: exp.city.isNotEmpty ? exp.city : userLoc.city,
+        country: userLoc.country,
+        lat: lat != 0.0 ? lat : 19.0760,
+        lon: lng != 0.0 ? lng : 72.8777,
+      ),
+    );
+  }
 
   Future<void> _openJoinFlow(ExperienceModel exp) async {
     final result = await JoinExperienceSheet.show(
@@ -383,6 +443,13 @@ class _ExperienceDetailSheetState extends ConsumerState<ExperienceDetailSheet> {
                                       '${exp.categoryIcon.isNotEmpty ? '${exp.categoryIcon} ' : ''}${exp.categoryName}',
                                       isDark,
                                     ),
+                                    if (exp.isGenderBalanced)
+                                      _buildTagChip(
+                                        'Balanced 50/50 · ${exp.womenJoined}W · ${exp.menJoined}M',
+                                        isDark,
+                                      ),
+                                    if (exp.isBoostedActive)
+                                      _buildTagChip('⚡ Boosted 7d', isDark),
                                     if (exp.isOnline)
                                       _buildTagChip('Live Online', isDark),
                                     if (!exp.isOnline && exp.city.isNotEmpty)
@@ -481,12 +548,163 @@ class _ExperienceDetailSheetState extends ConsumerState<ExperienceDetailSheet> {
                                                     height: 1.4,
                                                   ),
                                             ),
+                                            if (!exp.isOnline) ...[
+                                              const SizedBox(height: 10),
+                                              GestureDetector(
+                                                onTap: () => _openVenueMap(exp),
+                                                child: Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 10,
+                                                        vertical: 6,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color:
+                                                        (isDark
+                                                                ? AppColors
+                                                                      .brightViolet
+                                                                : AppColors
+                                                                      .primaryPurple)
+                                                            .withValues(
+                                                              alpha: 0.14,
+                                                            ),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          10,
+                                                        ),
+                                                  ),
+                                                  child: Row(
+                                                    mainAxisSize:
+                                                        MainAxisSize.min,
+                                                    children: [
+                                                      Icon(
+                                                        Icons.map_rounded,
+                                                        size: 14,
+                                                        color: isDark
+                                                            ? AppColors
+                                                                  .brightViolet
+                                                            : AppColors
+                                                                  .primaryPurple,
+                                                      ),
+                                                      const SizedBox(width: 5),
+                                                      Text(
+                                                        'View Spot on Interactive Map',
+                                                        style: TextStyle(
+                                                          color: isDark
+                                                              ? AppColors
+                                                                    .brightViolet
+                                                              : AppColors
+                                                                    .primaryPurple,
+                                                          fontSize: 11.5,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                        ),
+                                                      ),
+                                                    ],
+                                                  ),
+                                                ),
+                                              ),
+                                            ],
                                           ],
                                         ),
                                       ),
                                     ],
                                   ),
                                 ),
+
+                                if (isHost && !exp.isPast) ...[
+                                  const SizedBox(height: 14),
+                                  Container(
+                                    padding: const EdgeInsets.all(14),
+                                    decoration: BoxDecoration(
+                                      color: cardBg,
+                                      borderRadius: BorderRadius.circular(18),
+                                      border: Border.all(
+                                        color: const Color(0xFFF59E0B)
+                                            .withValues(alpha: 0.4),
+                                      ),
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        const Icon(
+                                          Icons.bolt_rounded,
+                                          color: Color(0xFFF59E0B),
+                                          size: 22,
+                                        ),
+                                        const SizedBox(width: 10),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                exp.isBoostedActive
+                                                    ? 'Circle Boost Active'
+                                                    : 'Boost Your Circle',
+                                                style: AppTypography.titleSmall
+                                                    .copyWith(
+                                                      color: primaryTextColor,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                              ),
+                                              Text(
+                                                exp.isBoostedActive
+                                                    ? 'Prioritized at the top of ${exp.city.isNotEmpty ? exp.city : 'local'} discovery.'
+                                                    : 'Feature this meetup higher in local feeds.',
+                                                style: AppTypography.bodySmall
+                                                    .copyWith(
+                                                      color: mutedTextColor,
+                                                      fontSize: 11.5,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        if (!exp.isBoostedActive)
+                                          ElevatedButton(
+                                            onPressed: _isBoosting
+                                                ? null
+                                                : () => _boostCircle(exp),
+                                            style: ElevatedButton.styleFrom(
+                                              minimumSize: const Size(0, 36),
+                                              padding:
+                                                  const EdgeInsets.symmetric(
+                                                    horizontal: 12,
+                                                    vertical: 8,
+                                                  ),
+                                              backgroundColor: const Color(
+                                                0xFFF59E0B,
+                                              ),
+                                              foregroundColor: Colors.white,
+                                              shape: RoundedRectangleBorder(
+                                                borderRadius:
+                                                    BorderRadius.circular(12),
+                                              ),
+                                            ),
+                                            child: _isBoosting
+                                                ? const SizedBox(
+                                                    width: 14,
+                                                    height: 14,
+                                                    child:
+                                                        CircularProgressIndicator(
+                                                          strokeWidth: 2,
+                                                          color: Colors.white,
+                                                        ),
+                                                  )
+                                                : const Text(
+                                                    'Boost ⚡',
+                                                    style: TextStyle(
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                    ),
+                                                  ),
+                                          ),
+                                      ],
+                                    ),
+                                  ),
+                                ],
 
                                 const SizedBox(height: 24),
 

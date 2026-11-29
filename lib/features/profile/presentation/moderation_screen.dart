@@ -4,12 +4,67 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/services/supabase_service.dart';
 import '../../../shared/widgets/app_smart_image.dart';
 import '../../../shared/widgets/botanical_leaf_decoration.dart';
 import '../../../shared/widgets/confirmation_dialog.dart';
 import '../../connections/data/connections_repository.dart';
 import '../../experiences/data/experiences_repository.dart';
 import '../../../shared/models/experience_model.dart';
+
+class PendingSelfieVerification {
+  final String verificationId;
+  final String userId;
+  final String displayName;
+  final String profileAvatar;
+  final String selfieUrl;
+  final String posePrompt;
+  final DateTime? createdAt;
+
+  const PendingSelfieVerification({
+    required this.verificationId,
+    required this.userId,
+    required this.displayName,
+    required this.profileAvatar,
+    required this.selfieUrl,
+    required this.posePrompt,
+    this.createdAt,
+  });
+
+  factory PendingSelfieVerification.fromMap(Map<String, dynamic> m) {
+    return PendingSelfieVerification(
+      verificationId: m['verification_id']?.toString() ?? '',
+      userId: m['user_id']?.toString() ?? '',
+      displayName: (m['display_name'] as String?)?.trim() ?? 'Member',
+      profileAvatar: m['profile_avatar']?.toString() ?? '',
+      selfieUrl: m['selfie_url']?.toString() ?? '',
+      posePrompt: m['pose_prompt']?.toString() ?? 'Identity Selfie',
+      createdAt: DateTime.tryParse(m['created_at']?.toString() ?? '')?.toLocal(),
+    );
+  }
+}
+
+final pendingSelfieVerificationsProvider =
+    FutureProvider<List<PendingSelfieVerification>>((ref) async {
+      final client = SupabaseService.client;
+      if (!SupabaseService.isConfigured || client == null) return const [];
+      try {
+        final rows = await client.rpc('get_pending_selfie_verifications');
+        if (rows is List) {
+          return rows
+              .whereType<Map>()
+              .map(
+                (r) => PendingSelfieVerification.fromMap(
+                  Map<String, dynamic>.from(r),
+                ),
+              )
+              .toList();
+        }
+      } catch (e) {
+        debugPrint('[ModerationScreen] Selfie verifications error: $e');
+      }
+      return const [];
+    });
 
 /// Screen for community moderators and administrators to review reported members,
 /// inspect flags, dismiss invalid concerns, and issue formal warnings or account suspensions.
@@ -403,7 +458,7 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen> {
 
     return Column(
       children: [
-        // ── Main Section Tabs: Reports | Pending Circles | Appeals ──
+        // ── Main Section Tabs: Reports | Circles | Appeals | Selfies ──
         Container(
           margin: const EdgeInsets.symmetric(horizontal: 16, vertical: 4),
           padding: const EdgeInsets.all(4),
@@ -415,8 +470,9 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen> {
           child: Row(
             children: [
               _buildSectionTab(0, 'Reports', isDark, primaryTextColor),
-              _buildSectionTab(1, 'Pending Circles', isDark, primaryTextColor),
+              _buildSectionTab(1, 'Circles', isDark, primaryTextColor),
               _buildSectionTab(2, 'Appeals', isDark, primaryTextColor),
+              _buildSectionTab(3, 'Selfie IDs', isDark, primaryTextColor),
             ],
           ),
         ),
@@ -743,9 +799,20 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen> {
               borderColor,
             ),
           ),
-        ] else ...[
+        ] else if (_mainSection == 2) ...[
           Expanded(
             child: _buildAppealsSection(
+              context,
+              isDark,
+              primaryTextColor,
+              mutedTextColor,
+              cardBg,
+              borderColor,
+            ),
+          ),
+        ] else ...[
+          Expanded(
+            child: _buildSelfieVerificationsSection(
               context,
               isDark,
               primaryTextColor,
@@ -1210,6 +1277,205 @@ class _ModerationScreenState extends ConsumerState<ModerationScreen> {
                             fontWeight: FontWeight.w700,
                           ),
                         ),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            );
+          },
+        );
+      },
+    );
+  }
+
+  Future<void> _handleResolveSelfie({
+    required PendingSelfieVerification item,
+    required String decision,
+  }) async {
+    final messenger = ScaffoldMessenger.of(context);
+    final client = SupabaseService.client;
+    if (client == null) return;
+
+    try {
+      await client.rpc(
+        'resolve_selfie_verification',
+        params: {
+          'p_verification_id': item.verificationId,
+          'p_decision': decision,
+        },
+      );
+      ref.invalidate(pendingSelfieVerificationsProvider);
+      messenger.showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: decision == 'approved'
+              ? const Color(0xFF10B981)
+              : AppColors.error,
+          content: Text(
+            decision == 'approved'
+                ? '${item.displayName} is now Verified! ✓'
+                : 'Selfie verification rejected.',
+          ),
+        ),
+      );
+    } catch (e) {
+      messenger.showSnackBar(
+        SnackBar(
+          backgroundColor: AppColors.error,
+          content: Text('Could not update verification: $e'),
+        ),
+      );
+    }
+  }
+
+  Widget _buildSelfieVerificationsSection(
+    BuildContext context,
+    bool isDark,
+    Color primaryTextColor,
+    Color mutedTextColor,
+    Color cardBg,
+    Color borderColor,
+  ) {
+    final selfieAsync = ref.watch(pendingSelfieVerificationsProvider);
+
+    return selfieAsync.when(
+      loading: () => const Center(child: CircularProgressIndicator.adaptive()),
+      error: (err, _) => Center(
+        child: Text(
+          'Failed to load selfie verifications: $err',
+          style: TextStyle(color: mutedTextColor),
+        ),
+      ),
+      data: (items) {
+        if (items.isEmpty) {
+          return Center(
+            child: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                const Icon(
+                  Icons.verified_user_rounded,
+                  size: 44,
+                  color: Color(0xFF10B981),
+                ),
+                const SizedBox(height: 12),
+                Text(
+                  'No pending selfie checks',
+                  style: TextStyle(
+                    color: primaryTextColor,
+                    fontWeight: FontWeight.w800,
+                    fontSize: 16,
+                  ),
+                ),
+                const SizedBox(height: 4),
+                Text(
+                  'All identity verification requests have been reviewed.',
+                  style: TextStyle(color: mutedTextColor, fontSize: 12.5),
+                ),
+              ],
+            ),
+          );
+        }
+
+        return ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 16, vertical: 10),
+          itemCount: items.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 12),
+          itemBuilder: (context, index) {
+            final item = items[index];
+            return Container(
+              padding: const EdgeInsets.all(16),
+              decoration: BoxDecoration(
+                color: cardBg,
+                borderRadius: BorderRadius.circular(20),
+                border: Border.all(color: borderColor, width: 0.9),
+              ),
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                children: [
+                  Row(
+                    children: [
+                      ClipOval(
+                        child: AppSmartImage(
+                          imagePath: item.profileAvatar,
+                          isAvatar: true,
+                          width: 38,
+                          height: 38,
+                          fit: BoxFit.cover,
+                          fallbackAsset: 'assets/images/sneha_avatar.png',
+                        ),
+                      ),
+                      const SizedBox(width: 12),
+                      Expanded(
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.start,
+                          children: [
+                            Text(
+                              item.displayName,
+                              style: TextStyle(
+                                color: primaryTextColor,
+                                fontWeight: FontWeight.w800,
+                                fontSize: 14.5,
+                              ),
+                            ),
+                            Text(
+                              'Pose: ${item.posePrompt}',
+                              style: TextStyle(
+                                color: mutedTextColor,
+                                fontSize: 11.5,
+                              ),
+                            ),
+                          ],
+                        ),
+                      ),
+                    ],
+                  ),
+                  const SizedBox(height: 12),
+                  ClipRRect(
+                    borderRadius: BorderRadius.circular(14),
+                    child: SizedBox(
+                      height: 180,
+                      width: double.infinity,
+                      child: AppSmartImage(
+                        imagePath: item.selfieUrl,
+                        isAvatar: true,
+                        fit: BoxFit.cover,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(height: 12),
+                  Row(
+                    children: [
+                      OutlinedButton(
+                        style: OutlinedButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          foregroundColor: const Color(0xFFEF4444),
+                          side: const BorderSide(color: Color(0xFFEF4444)),
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: () => _handleResolveSelfie(
+                          item: item,
+                          decision: 'rejected',
+                        ),
+                        child: const Text('Reject'),
+                      ),
+                      const Spacer(),
+                      ElevatedButton(
+                        style: ElevatedButton.styleFrom(
+                          minimumSize: const Size(0, 38),
+                          backgroundColor: const Color(0xFF10B981),
+                          foregroundColor: Colors.white,
+                          shape: RoundedRectangleBorder(
+                            borderRadius: BorderRadius.circular(10),
+                          ),
+                        ),
+                        onPressed: () => _handleResolveSelfie(
+                          item: item,
+                          decision: 'approved',
+                        ),
+                        child: const Text('Approve Verified ✓'),
                       ),
                     ],
                   ),

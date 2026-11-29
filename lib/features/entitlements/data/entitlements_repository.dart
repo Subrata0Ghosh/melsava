@@ -127,3 +127,47 @@ final entitlementsProvider =
     AsyncNotifierProvider<EntitlementsNotifier, UserEntitlements>(
       EntitlementsNotifier.new,
     );
+
+class ReferralStats {
+  final String referralCode;
+  final int invitedCount;
+  final bool alreadyRedeemed;
+
+  const ReferralStats({
+    this.referralCode = '',
+    this.invitedCount = 0,
+    this.alreadyRedeemed = false,
+  });
+}
+
+final referralStatsProvider = FutureProvider<ReferralStats>((ref) async {
+  final user = ref.watch(currentUserProvider);
+  if (user == null) return const ReferralStats();
+  final cleanUid = user.id.replaceAll('-', '');
+  final fallbackCode = cleanUid
+      .substring(0, cleanUid.length.clamp(0, 6))
+      .toUpperCase();
+
+  if (!SupabaseService.isConfigured ||
+      SupabaseService.client == null ||
+      SupabaseService.client!.auth.currentUser == null) {
+    return ReferralStats(referralCode: fallbackCode);
+  }
+
+  try {
+    final res = await SupabaseService.client!.rpc('get_my_referral_stats');
+    if (res is Map) {
+      final map = Map<String, dynamic>.from(res);
+      return ReferralStats(
+        referralCode: (map['referral_code'] as String?)?.trim().isNotEmpty == true
+            ? (map['referral_code'] as String).trim()
+            : fallbackCode,
+        invitedCount: (map['invited_count'] as num?)?.toInt() ?? 0,
+        alreadyRedeemed: map['already_redeemed'] == true,
+      );
+    }
+  } catch (e) {
+    debugPrint('[EntitlementsRepository] get_my_referral_stats error: $e');
+  }
+  return ReferralStats(referralCode: fallbackCode);
+});

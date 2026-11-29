@@ -71,6 +71,21 @@ class NotificationsRepository {
     }
   }
 
+  Future<void> markAsRead(String notificationId) async {
+    if (!_hasLiveSupabase || notificationId.isEmpty) return;
+    try {
+      final uid = SupabaseService.client!.auth.currentUser!.id;
+      await SupabaseService.client!
+          .from('app_notifications')
+          .update({'read_at': DateTime.now().toUtc().toIso8601String()})
+          .eq('id', notificationId)
+          .eq('user_id', uid)
+          .isFilter('read_at', null);
+    } catch (e) {
+      debugPrint('[NotificationsRepository] markAsRead error: $e');
+    }
+  }
+
   Future<void> markAllAsRead() async {
     if (!_hasLiveSupabase) return;
     try {

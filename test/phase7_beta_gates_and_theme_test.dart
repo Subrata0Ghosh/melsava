@@ -8,6 +8,7 @@ import 'package:melsava/features/auth/domain/app_user.dart';
 import 'package:melsava/features/discovery/presentation/widgets/interest_lobby_section.dart';
 import 'package:melsava/features/entitlements/data/entitlements_repository.dart';
 import 'package:melsava/features/entitlements/domain/entitlement_models.dart';
+import 'package:melsava/features/experiences/data/experiences_repository.dart';
 import 'package:melsava/features/experiences/domain/circle_creation_model.dart';
 import 'package:melsava/features/experiences/presentation/widgets/circle_chat_and_checkin_sheet.dart';
 import 'package:melsava/features/sparks/presentation/sparks_view.dart';
@@ -118,6 +119,93 @@ void main() {
       final roundTrip = ExperienceModel.fromJson(exp.toJson());
       expect(roundTrip.isGenderBalanced, isTrue);
       expect(roundTrip.womenJoined, 2);
+    });
+
+    test('Category/Intent mapping and Boosted sorting match live taxonomy', () {
+      final coffeeCircle = ExperienceModel(
+        id: 'c1',
+        title: 'Bandra Pour-Over Coffee & Genuine Conversations',
+        description: 'Small-group pour-over tasting and real conversations.',
+        categoryName: 'Coffee & Conversation',
+        categoryIcon: '☕',
+        coverImageUrl: '',
+        city: 'Mumbai',
+        venueName: 'Blue Tokai',
+        venueAddress: 'Bandra West',
+        venueLat: 19.0607,
+        venueLng: 72.8336,
+        startsAt: DateTime.now().add(const Duration(days: 1)),
+        durationMinutes: 90,
+        maxParticipants: 6,
+        currentParticipants: 3,
+        hostName: 'MELSAVA Host',
+        hostAvatar: '',
+        attendeeAvatars: const [],
+        isGenderBalanced: true,
+        menJoined: 1,
+        womenJoined: 2,
+        isBoosted: true,
+        boostedUntil: DateTime.now().add(const Duration(days: 5)),
+      );
+      final walkCircle = ExperienceModel(
+        id: 'c2',
+        title: 'Rabindra Sarobar Morning Lake Walk',
+        description: 'Scenic wellness stroll around the lake.',
+        categoryName: 'Nature Walks',
+        categoryIcon: '🥾',
+        coverImageUrl: '',
+        city: 'Kolkata',
+        venueName: 'Lake Gate 2',
+        venueAddress: 'Southern Ave',
+        startsAt: DateTime.now().add(const Duration(days: 1)),
+        durationMinutes: 60,
+        maxParticipants: 8,
+        currentParticipants: 2,
+        hostName: 'Host',
+        hostAvatar: '',
+        attendeeAvatars: const [],
+      );
+
+      expect(
+        SupabaseExperiencesRepository.matchesCategoryKey(
+          coffeeCircle,
+          'Social',
+        ),
+        isTrue,
+      );
+      expect(
+        SupabaseExperiencesRepository.matchesCategoryKey(
+          walkCircle,
+          'Outdoors',
+        ),
+        isTrue,
+      );
+      expect(
+        SupabaseExperiencesRepository.matchesIntentKey(coffeeCircle, 'Dating'),
+        isTrue,
+      );
+      expect(
+        SupabaseExperiencesRepository.matchesIntentKey(
+          coffeeCircle,
+          'Friendship',
+        ),
+        isTrue,
+      );
+      expect(
+        SupabaseExperiencesRepository.matchesIntentKey(
+          coffeeCircle,
+          'Serious Relationship',
+        ),
+        isTrue,
+      );
+      expect(coffeeCircle.hasMapCoordinates, isTrue);
+      expect(coffeeCircle.isBoostedActive, isTrue);
+
+      final ranked = SupabaseExperiencesRepository.applyFiltersAndRanking([
+        walkCircle,
+        coffeeCircle,
+      ]);
+      expect(ranked.first.id, 'c1');
     });
   });
 

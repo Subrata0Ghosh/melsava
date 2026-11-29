@@ -4,6 +4,7 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/services/location_providers.dart';
 import '../../../shared/models/experience_model.dart';
 import '../../../shared/widgets/confirmation_dialog.dart';
 import '../../../shared/widgets/empty_state_widget.dart';
@@ -45,17 +46,19 @@ class _ExperiencesScreenState extends ConsumerState<ExperiencesScreen>
   String _selectedCategory = 'All';
   ExperienceFormatFilter _selectedFormat = ExperienceFormatFilter.all;
   bool _onlyAvailablePlaces = false;
+  bool _onlyMyCity = false;
 
   // My Circles sub-filter: 0 = Upcoming, 1 = Waitlisted, 2 = Attended, 3 = Past
   int _selectedMyCircleTab = 0;
 
   final List<String> _defaultCategories = [
     'All',
-    'Sports',
+    'Coffee & Conversation',
+    'Sports & Fitness',
+    'Nature Walks',
+    'Board Games',
+    'Food Experiences',
     'Arts & Culture',
-    'Food',
-    'Outdoors',
-    'Wellness',
   ];
 
   @override
@@ -147,6 +150,7 @@ class _ExperiencesScreenState extends ConsumerState<ExperiencesScreen>
       _selectedCategory = 'All';
       _selectedFormat = ExperienceFormatFilter.all;
       _onlyAvailablePlaces = false;
+      _onlyMyCity = false;
     });
   }
 
@@ -164,6 +168,7 @@ class _ExperiencesScreenState extends ConsumerState<ExperiencesScreen>
     final categoriesAsync = ref.watch(activityCategoriesProvider);
     final myAsync = ref.watch(myExperiencesProvider);
     final followedHosts = ref.watch(followedHostsProvider);
+    final userLoc = ref.watch(userLocationProvider);
 
     final allPublished =
         publishedAsync.valueOrNull ?? const <ExperienceModel>[];
@@ -180,13 +185,13 @@ class _ExperiencesScreenState extends ConsumerState<ExperiencesScreen>
           e.description.toLowerCase().contains(_searchQuery.toLowerCase()) ||
           e.categoryName.toLowerCase().contains(_searchQuery.toLowerCase()) ||
           e.venueName.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          e.city.toLowerCase().contains(_searchQuery.toLowerCase());
+          e.city.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          (e.area ?? '').toLowerCase().contains(_searchQuery.toLowerCase());
 
-      final matchesCategory =
-          _selectedCategory == 'All' ||
-          e.categoryName.toLowerCase().contains(
-            _selectedCategory.toLowerCase(),
-          );
+      final matchesCategory = SupabaseExperiencesRepository.matchesCategoryKey(
+        e,
+        _selectedCategory,
+      );
 
       final matchesFormat = switch (_selectedFormat) {
         ExperienceFormatFilter.all => true,
@@ -195,11 +200,16 @@ class _ExperiencesScreenState extends ConsumerState<ExperiencesScreen>
       };
 
       final matchesAvailable = !_onlyAvailablePlaces || !e.isFull;
+      final matchesCity =
+          !_onlyMyCity ||
+          e.isOnline ||
+          e.city.toLowerCase().contains(userLoc.city.toLowerCase());
 
       return matchesQuery &&
           matchesCategory &&
           matchesFormat &&
-          matchesAvailable;
+          matchesAvailable &&
+          matchesCity;
     }).toList();
 
     return Scaffold(
@@ -255,7 +265,16 @@ class _ExperiencesScreenState extends ConsumerState<ExperiencesScreen>
           Padding(
             padding: const EdgeInsets.only(right: 16),
             child: GestureDetector(
-              onTap: () => LocationVenuePickerSheet.show(context),
+              onTap: () async {
+                final picked = await LocationVenuePickerSheet.show(context);
+                if (picked != null && mounted && picked.category != 'city') {
+                  setState(() {
+                    _searchController.text = picked.name;
+                    _searchQuery = picked.name;
+                    _onlyMyCity = false;
+                  });
+                }
+              },
               child: Container(
                 width: 38,
                 height: 38,
@@ -535,6 +554,16 @@ class _ExperiencesScreenState extends ConsumerState<ExperiencesScreen>
                                 () => _onlyAvailablePlaces =
                                     !_onlyAvailablePlaces,
                               ),
+                            ),
+                            const SizedBox(width: 6),
+                            _buildFilterChip(
+                              label: _onlyMyCity
+                                  ? '${userLoc.city} Only'
+                                  : 'Near ${userLoc.city}',
+                              isSelected: _onlyMyCity,
+                              isDark: isDark,
+                              onTap: () =>
+                                  setState(() => _onlyMyCity = !_onlyMyCity),
                             ),
                           ],
                         ),

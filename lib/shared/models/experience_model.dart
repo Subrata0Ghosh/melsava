@@ -59,6 +59,10 @@ class ExperienceModel {
   final bool isGenderBalanced;
   final int menJoined;
   final int womenJoined;
+  final double? venueLat;
+  final double? venueLng;
+  final bool isBoosted;
+  final DateTime? boostedUntil;
   final String moderationStatus;
   final String? reputationLevel;
   final bool isNewHost;
@@ -99,6 +103,10 @@ class ExperienceModel {
     this.isGenderBalanced = false,
     this.menJoined = 0,
     this.womenJoined = 0,
+    this.venueLat,
+    this.venueLng,
+    this.isBoosted = false,
+    this.boostedUntil,
     this.moderationStatus = 'approved',
     this.reputationLevel,
     bool? isNewHost,
@@ -130,6 +138,9 @@ class ExperienceModel {
   int get spotsLeft => hasUnlimitedCapacity
       ? 999
       : (maxParticipants - currentParticipants).clamp(0, maxParticipants);
+  bool get isBoostedActive =>
+      isBoosted && (boostedUntil == null || boostedUntil!.isAfter(DateTime.now()));
+  bool get hasMapCoordinates => venueLat != null && venueLng != null;
   bool get isPast =>
       isCompleted ||
       experienceStatus == 'completed' ||
@@ -178,6 +189,10 @@ class ExperienceModel {
     bool? isGenderBalanced,
     int? menJoined,
     int? womenJoined,
+    double? venueLat,
+    double? venueLng,
+    bool? isBoosted,
+    DateTime? boostedUntil,
     String? moderationStatus,
     String? reputationLevel,
     bool? isNewHost,
@@ -227,6 +242,10 @@ class ExperienceModel {
       isGenderBalanced: isGenderBalanced ?? this.isGenderBalanced,
       menJoined: menJoined ?? this.menJoined,
       womenJoined: womenJoined ?? this.womenJoined,
+      venueLat: venueLat ?? this.venueLat,
+      venueLng: venueLng ?? this.venueLng,
+      isBoosted: isBoosted ?? this.isBoosted,
+      boostedUntil: boostedUntil ?? this.boostedUntil,
       moderationStatus: moderationStatus ?? this.moderationStatus,
       reputationLevel: reputationLevel ?? this.reputationLevel,
       isNewHost: isNewHost ?? this.isNewHost,
@@ -270,6 +289,10 @@ class ExperienceModel {
       'isGenderBalanced': isGenderBalanced,
       'menJoined': menJoined,
       'womenJoined': womenJoined,
+      'venueLat': venueLat,
+      'venueLng': venueLng,
+      'isBoosted': isBoosted,
+      'boostedUntil': boostedUntil?.toIso8601String(),
       'moderationStatus': moderationStatus,
       'reputationLevel': reputationLevel,
       'isNewHost': isNewHost,
@@ -326,6 +349,12 @@ class ExperienceModel {
       isGenderBalanced: json['isGenderBalanced'] as bool? ?? false,
       menJoined: json['menJoined'] as int? ?? 0,
       womenJoined: json['womenJoined'] as int? ?? 0,
+      venueLat: (json['venueLat'] as num?)?.toDouble(),
+      venueLng: (json['venueLng'] as num?)?.toDouble(),
+      isBoosted: json['isBoosted'] as bool? ?? false,
+      boostedUntil: json['boostedUntil'] != null
+          ? DateTime.tryParse(json['boostedUntil'].toString())
+          : null,
       moderationStatus: json['moderationStatus'] as String? ?? 'approved',
       reputationLevel: repLevel,
       isNewHost:

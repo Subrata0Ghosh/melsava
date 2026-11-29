@@ -778,12 +778,14 @@ class SettingsScreen extends ConsumerWidget {
                             children: [
                               Row(
                                 children: [
-                                  Text(
-                                    'Two-Factor Authentication (TOTP)',
-                                    style: TextStyle(
-                                      color: primaryTextColor,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 13.5,
+                                  Flexible(
+                                    child: Text(
+                                      'Email & OAuth Protection',
+                                      style: TextStyle(
+                                        color: primaryTextColor,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 13.5,
+                                      ),
                                     ),
                                   ),
                                   const SizedBox(width: 8),
@@ -794,14 +796,14 @@ class SettingsScreen extends ConsumerWidget {
                                     ),
                                     decoration: BoxDecoration(
                                       color: const Color(
-                                        0xFF8B5CF6,
+                                        0xFF10B981,
                                       ).withValues(alpha: 0.15),
                                       borderRadius: BorderRadius.circular(6),
                                     ),
                                     child: const Text(
-                                      'Coming Soon',
+                                      'Active',
                                       style: TextStyle(
-                                        color: Color(0xFF8B5CF6),
+                                        color: Color(0xFF10B981),
                                         fontSize: 10,
                                         fontWeight: FontWeight.w700,
                                       ),
@@ -810,7 +812,7 @@ class SettingsScreen extends ConsumerWidget {
                                 ],
                               ),
                               Text(
-                                'Authenticator app (TOTP) support coming soon for enhanced account security.',
+                                'Protected with verified email login, encrypted session storage & selfie identity checks.',
                                 style: TextStyle(
                                   color: mutedTextColor,
                                   fontSize: 11,

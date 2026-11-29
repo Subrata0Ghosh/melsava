@@ -1,10 +1,10 @@
-import 'dart:io';
 import 'package:flutter/material.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/services/location_providers.dart';
 import '../../../shared/widgets/glass_back_button.dart';
 import '../../../shared/widgets/location_venue_picker_sheet.dart';
 import '../../../shared/widgets/locked_feature_sheet.dart';
@@ -17,7 +17,16 @@ import '../domain/circle_creation_model.dart';
 
 /// Screen allowing any eligible user to create a new local activity/circle.
 class CreateCircleScreen extends ConsumerStatefulWidget {
-  const CreateCircleScreen({super.key});
+  final String? initialTitle;
+  final String? initialCity;
+  final String? initialCategoryHint;
+
+  const CreateCircleScreen({
+    super.key,
+    this.initialTitle,
+    this.initialCity,
+    this.initialCategoryHint,
+  });
 
   @override
   ConsumerState<CreateCircleScreen> createState() => _CreateCircleScreenState();
@@ -53,13 +62,22 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
   @override
   void initState() {
     super.initState();
-    // Default city from current user
+    if (widget.initialTitle != null && widget.initialTitle!.trim().isNotEmpty) {
+      _titleController.text = widget.initialTitle!.trim();
+    }
     WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (widget.initialCity != null && widget.initialCity!.trim().isNotEmpty) {
+        _cityController.text = widget.initialCity!.trim();
+        return;
+      }
+      final locCity = ref.read(userLocationProvider).city;
       final user = ref.read(currentUserProvider);
-      if (user?.city != null && user!.city!.isNotEmpty) {
+      if (locCity.trim().isNotEmpty) {
+        _cityController.text = locCity.trim();
+      } else if (user?.city != null && user!.city!.isNotEmpty) {
         _cityController.text = user.city!;
       } else {
-        _cityController.text = 'Kolkata';
+        _cityController.text = 'Mumbai';
       }
     });
   }
@@ -166,7 +184,7 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
       setState(() => _isUploadingCover = true);
       final uploadedUrl = await ref
           .read(authRepositoryProvider)
-          .uploadAvatar(File(picked.path));
+          .uploadAvatar(picked);
       if (!mounted) return;
       setState(() {
         _isUploadingCover = false;
@@ -481,7 +499,23 @@ class _CreateCircleScreenState extends ConsumerState<CreateCircleScreen> {
                   error: (err, _) => const Text('Failed to load categories'),
                   data: (cats) {
                     if (_selectedCategoryId == null && cats.isNotEmpty) {
-                      _selectedCategoryId = cats.first.id;
+                      final hint = (widget.initialCategoryHint ?? '')
+                          .toLowerCase();
+                      final matched = hint.isNotEmpty
+                          ? cats.where((c) {
+                              final name = c.name.toLowerCase();
+                              return (hint.contains('coffee') &&
+                                      name.contains('coffee')) ||
+                                  (hint.contains('board') &&
+                                      name.contains('board')) ||
+                                  (hint.contains('walk') &&
+                                      name.contains('nature')) ||
+                                  (hint.contains('food') &&
+                                      name.contains('food')) ||
+                                  name.contains(hint);
+                            }).firstOrNull
+                          : null;
+                      _selectedCategoryId = matched?.id ?? cats.first.id;
                     }
                     return SingleChildScrollView(
                       scrollDirection: Axis.horizontal,

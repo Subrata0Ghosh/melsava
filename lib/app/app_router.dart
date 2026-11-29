@@ -223,7 +223,16 @@ class AppRouter {
         // Create Circle (User-Created Activities)
         GoRoute(
           path: '/create-circle',
-          builder: (context, state) => const CreateCircleScreen(),
+          builder: (context, state) {
+            final extra = state.extra is Map
+                ? Map<String, dynamic>.from(state.extra as Map)
+                : const <String, dynamic>{};
+            return CreateCircleScreen(
+              initialTitle: extra['title']?.toString(),
+              initialCity: extra['city']?.toString(),
+              initialCategoryHint: extra['category']?.toString(),
+            );
+          },
         ),
 
         // Deep-linked Circle View (/e/:id)
@@ -336,7 +345,9 @@ class AppRouter {
               routes: [
                 GoRoute(
                   path: '/discover',
-                  builder: (context, state) => const DiscoverScreen(),
+                  builder: (context, state) => DiscoverScreen(
+                    initialTab: state.uri.queryParameters['tab'],
+                  ),
                 ),
               ],
             ),

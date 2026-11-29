@@ -42,7 +42,9 @@ import 'widgets/interest_lobby_section.dart';
 /// - Interactive Live Area Radar mode
 /// - Loading, error with retry, and empty states
 class DiscoverScreen extends ConsumerStatefulWidget {
-  const DiscoverScreen({super.key});
+  final String? initialTab;
+
+  const DiscoverScreen({super.key, this.initialTab});
 
   @override
   ConsumerState<DiscoverScreen> createState() => _DiscoverScreenState();
@@ -54,17 +56,42 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   String _searchQuery = '';
   String? _selectedIntent;
   String _selectedCategory = 'All';
+  bool _onlyMyCity = false;
   int _viewMode = 0; // 0: Curated Feed, 1: Live Radar, 2: Daily Sparks
 
   final List<String> _defaultCategories = [
     'All',
-    'Outdoors',
-    'Social',
-    'Food & Drink',
-    'Sports',
-    'Wellness',
+    'Coffee & Conversation',
+    'Nature Walks',
+    'Sports & Fitness',
+    'Board Games',
+    'Food Experiences',
     'Arts & Culture',
   ];
+
+  @override
+  void initState() {
+    super.initState();
+    _applyTabParam(widget.initialTab);
+  }
+
+  @override
+  void didUpdateWidget(covariant DiscoverScreen oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (oldWidget.initialTab != widget.initialTab && widget.initialTab != null) {
+      setState(() => _applyTabParam(widget.initialTab));
+    }
+  }
+
+  void _applyTabParam(String? tab) {
+    if (tab == 'sparks') {
+      _viewMode = 2;
+    } else if (tab == 'radar') {
+      _viewMode = 1;
+    } else if (tab == 'circles') {
+      _viewMode = 0;
+    }
+  }
 
   @override
   void dispose() {
@@ -101,7 +128,19 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
       _searchQuery = '';
       _selectedCategory = 'All';
       _selectedIntent = null;
+      _onlyMyCity = false;
     });
+  }
+
+  Future<void> _openLocationPicker() async {
+    final picked = await LocationVenuePickerSheet.show(context);
+    if (picked != null && mounted && picked.category != 'city') {
+      setState(() {
+        _searchController.text = picked.name;
+        _searchQuery = picked.name;
+        _onlyMyCity = false;
+      });
+    }
   }
 
   @override
@@ -117,38 +156,32 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
         publishedAsync.valueOrNull ?? const <ExperienceModel>[];
     final categories = categoriesAsync.valueOrNull ?? _defaultCategories;
 
-    // Filter experiences based on active search, category, and intent
+    // Filter experiences based on active search, category, intent & city
     final filteredExperiences = allExperiences.where((e) {
       final matchesQuery =
           _searchQuery.isEmpty ||
           e.title.toLowerCase().contains(_searchQuery.toLowerCase()) ||
           e.description.toLowerCase().contains(_searchQuery.toLowerCase()) ||
           e.venueName.toLowerCase().contains(_searchQuery.toLowerCase()) ||
-          e.city.toLowerCase().contains(_searchQuery.toLowerCase());
+          e.city.toLowerCase().contains(_searchQuery.toLowerCase()) ||
+          (e.area ?? '').toLowerCase().contains(_searchQuery.toLowerCase());
 
-      final matchesCategory =
-          _selectedCategory == 'All' ||
-          e.categoryName.toLowerCase().contains(
-            _selectedCategory.toLowerCase(),
-          );
+      final matchesCategory = SupabaseExperiencesRepository.matchesCategoryKey(
+        e,
+        _selectedCategory,
+      );
 
-      final matchesIntent =
-          _selectedIntent == null ||
-          (_selectedIntent == 'Friendship' &&
-              (e.categoryName.toLowerCase().contains('social') ||
-                  e.categoryName.toLowerCase().contains('outdoor'))) ||
-          (_selectedIntent == 'Activity Partner' &&
-              (e.categoryName.toLowerCase().contains('sport') ||
-                  e.categoryName.toLowerCase().contains('outdoor') ||
-                  e.categoryName.toLowerCase().contains('art'))) ||
-          (_selectedIntent == 'Dating' &&
-              (e.categoryName.toLowerCase().contains('social') ||
-                  e.categoryName.toLowerCase().contains('food'))) ||
-          (_selectedIntent == 'Serious Relationship' &&
-              (e.categoryName.toLowerCase().contains('social') ||
-                  e.categoryName.toLowerCase().contains('wellness')));
+      final matchesIntent = SupabaseExperiencesRepository.matchesIntentKey(
+        e,
+        _selectedIntent,
+      );
 
-      return matchesQuery && matchesCategory && matchesIntent;
+      final matchesCity =
+          !_onlyMyCity ||
+          e.isOnline ||
+          e.city.toLowerCase().contains(userLoc.city.toLowerCase());
+
+      return matchesQuery && matchesCategory && matchesIntent && matchesCity;
     }).toList();
 
     final heroExperiences = filteredExperiences.take(5).toList();
@@ -256,7 +289,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
                         // Worldwide Location Button
                         GestureDetector(
-                          onTap: () => LocationVenuePickerSheet.show(context),
+                          onTap: _openLocationPicker,
                           child: Container(
                             width: 38,
                             height: 38,
@@ -683,16 +716,39 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                                             ),
                                           ],
                                         ),
-                                        Text(
-                                          user?.city != null &&
-                                                  user!.city!.isNotEmpty
-                                              ? user.city!
-                                              : 'Nearby',
-                                          style: AppTypography.labelSmall
-                                              .copyWith(
-                                                color: mutedTextColor,
-                                                fontSize: 12,
+                                        GestureDetector(
+                                          onTap: _openLocationPicker,
+                                          child: Row(
+                                            mainAxisSize: MainAxisSize.min,
+                                            children: [
+                                              Icon(
+                                                Icons.location_on_rounded,
+                                                size: 13,
+                                                color: isDark
+                                                    ? AppColors.brightViolet
+                                                    : AppColors.primaryPurple,
                                               ),
+                                              const SizedBox(width: 3),
+                                              Text(
+                                                userLoc.city.isNotEmpty
+                                                    ? userLoc.city
+                                                    : (user?.city?.isNotEmpty ==
+                                                              true
+                                                          ? user!.city!
+                                                          : 'Nearby'),
+                                                style: AppTypography.labelSmall
+                                                    .copyWith(
+                                                      color: isDark
+                                                          ? AppColors.brightViolet
+                                                          : AppColors
+                                                                .primaryPurple,
+                                                      fontWeight:
+                                                          FontWeight.w700,
+                                                      fontSize: 12,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
                                         ),
                                       ],
                                     ),
@@ -918,6 +974,56 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     ),
                   ),
 
+                  if ((_selectedIntent == 'Dating' ||
+                          _selectedIntent == 'Serious Relationship') &&
+                      _viewMode != 2)
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
+                        child: GestureDetector(
+                          onTap: () {
+                            HapticFeedback.lightImpact();
+                            setState(() => _viewMode = 2);
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 14,
+                              vertical: 11,
+                            ),
+                            decoration: BoxDecoration(
+                              gradient: AppColors.sunsetCtaGradient,
+                              borderRadius: BorderRadius.circular(16),
+                            ),
+                            child: const Row(
+                              children: [
+                                Icon(
+                                  Icons.auto_awesome_rounded,
+                                  color: Colors.white,
+                                  size: 18,
+                                ),
+                                SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    'Try Daily Sparks — match 1-on-1 & invite to a circle',
+                                    style: TextStyle(
+                                      color: Colors.white,
+                                      fontSize: 12.5,
+                                      fontWeight: FontWeight.w800,
+                                    ),
+                                  ),
+                                ),
+                                Icon(
+                                  Icons.arrow_forward_rounded,
+                                  color: Colors.white,
+                                  size: 16,
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                    ),
+
                   // ── Section: Mode Switcher (Circles | Sparks | Radar) ──
                   SliverToBoxAdapter(
                     child: Padding(
@@ -1028,11 +1134,74 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                           padding: const EdgeInsets.symmetric(horizontal: 20),
                           scrollDirection: Axis.horizontal,
                           physics: const ClampingScrollPhysics(),
-                          itemCount: categories.length,
+                          itemCount: categories.length + 1,
                           separatorBuilder: (context, index) =>
                               const SizedBox(width: 8),
                           itemBuilder: (context, index) {
-                            final cat = categories[index];
+                            if (index == 0) {
+                              return GestureDetector(
+                                onTap: () {
+                                  HapticFeedback.selectionClick();
+                                  setState(() => _onlyMyCity = !_onlyMyCity);
+                                },
+                                child: AnimatedContainer(
+                                  duration: const Duration(milliseconds: 180),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 12,
+                                    vertical: 8,
+                                  ),
+                                  decoration: BoxDecoration(
+                                    gradient: _onlyMyCity
+                                        ? AppColors.sunsetCtaGradient
+                                        : null,
+                                    color: _onlyMyCity
+                                        ? null
+                                        : (isDark
+                                              ? AppColors.darkElevated
+                                              : AppColors.white),
+                                    borderRadius: BorderRadius.circular(20),
+                                    border: Border.all(
+                                      color: _onlyMyCity
+                                          ? Colors.transparent
+                                          : (isDark
+                                                ? AppColors.darkBorder
+                                                : AppColors.divider),
+                                      width: 0.9,
+                                    ),
+                                  ),
+                                  child: Row(
+                                    mainAxisSize: MainAxisSize.min,
+                                    children: [
+                                      Icon(
+                                        Icons.location_on_rounded,
+                                        size: 13,
+                                        color: _onlyMyCity
+                                            ? Colors.white
+                                            : const Color(0xFFF59E0B),
+                                      ),
+                                      const SizedBox(width: 4),
+                                      Text(
+                                        _onlyMyCity
+                                            ? '${userLoc.city} Only'
+                                            : 'All Cities',
+                                        style: AppTypography.labelSmall
+                                            .copyWith(
+                                              color: _onlyMyCity
+                                                  ? Colors.white
+                                                  : (isDark
+                                                        ? AppColors
+                                                              .darkTextPrimary
+                                                        : AppColors.deepPlum),
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 11.5,
+                                            ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            }
+                            final cat = categories[index - 1];
                             final isSelected = _selectedCategory == cat;
 
                             return GestureDetector(

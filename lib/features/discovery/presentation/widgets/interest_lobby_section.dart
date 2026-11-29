@@ -239,7 +239,14 @@ class _InterestLobbySectionState extends ConsumerState<InterestLobbySection> {
             action: SnackBarAction(
               label: 'Host It',
               textColor: Colors.white,
-              onPressed: () => context.push('/create-circle'),
+              onPressed: () => context.push(
+                '/create-circle',
+                extra: {
+                  'title': '${preset.title} in ${widget.location.city}',
+                  'city': widget.location.city,
+                  'category': preset.title,
+                },
+              ),
             ),
           ),
         );
@@ -284,7 +291,10 @@ class _InterestLobbySectionState extends ConsumerState<InterestLobbySection> {
                 ),
               ),
               TextButton.icon(
-                onPressed: () => context.push('/create-circle'),
+                onPressed: () => context.push(
+                  '/create-circle',
+                  extra: {'city': widget.location.city},
+                ),
                 icon: const Icon(Icons.add_circle_outline_rounded, size: 16),
                 label: const Text('Host'),
                 style: TextButton.styleFrom(

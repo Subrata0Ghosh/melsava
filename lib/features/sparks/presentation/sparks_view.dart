@@ -126,6 +126,238 @@ class _SparksViewState extends ConsumerState<SparksView> {
     }
   }
 
+  Future<void> _showSparksFilterSheet() async {
+    final user = ref.read(currentUserProvider);
+    final isDark = Theme.of(context).brightness == Brightness.dark;
+    final sheetBg = isDark ? AppColors.darkSurface : AppColors.white;
+    final cardBg = isDark ? AppColors.darkElevated : AppColors.warmIvory;
+    final borderColor = isDark ? AppColors.darkBorder : AppColors.divider;
+    final primaryText = isDark ? AppColors.darkTextPrimary : AppColors.deepPlum;
+    final mutedText = isDark ? AppColors.darkMutedText : AppColors.mutedText;
+
+    String? tempGender = user?.gender;
+    String tempInterested = user?.interestedIn ?? 'everyone';
+    bool isSaving = false;
+
+    await showModalBottomSheet<void>(
+      context: context,
+      useRootNavigator: true,
+      isScrollControlled: true,
+      backgroundColor: Colors.transparent,
+      builder: (ctx) => StatefulBuilder(
+        builder: (ctx, setSheetState) => Container(
+          padding: EdgeInsets.fromLTRB(
+            22,
+            14,
+            22,
+            MediaQuery.of(ctx).padding.bottom + 24,
+          ),
+          decoration: BoxDecoration(
+            color: sheetBg,
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            border: Border.all(color: borderColor, width: 0.9),
+          ),
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            crossAxisAlignment: CrossAxisAlignment.stretch,
+            children: [
+              Center(
+                child: Container(
+                  width: 42,
+                  height: 4,
+                  decoration: BoxDecoration(
+                    color: mutedText.withValues(alpha: 0.35),
+                    borderRadius: BorderRadius.circular(2),
+                  ),
+                ),
+              ),
+              const SizedBox(height: 16),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      'Daily Sparks Filters',
+                      style: AppTypography.titleLarge.copyWith(
+                        color: primaryText,
+                        fontWeight: FontWeight.w800,
+                      ),
+                    ),
+                  ),
+                  IconButton(
+                    icon: Icon(Icons.close_rounded, color: mutedText),
+                    onPressed: () => Navigator.of(ctx).pop(),
+                  ),
+                ],
+              ),
+              Text(
+                'Choose who appears in your Daily Sparks stack & Balanced 50/50 circles.',
+                style: AppTypography.bodySmall.copyWith(color: mutedText),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'I IDENTIFY AS',
+                style: AppTypography.labelSmall.copyWith(
+                  color: isDark ? AppColors.softCoral : AppColors.mauve,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.0,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: const [
+                  ('man', 'Man'),
+                  ('woman', 'Woman'),
+                  ('non_binary', 'Non-binary'),
+                ].map((opt) {
+                  final selected = tempGender == opt.$1;
+                  return ChoiceChip(
+                    label: Text(opt.$2),
+                    selected: selected,
+                    selectedColor: isDark
+                        ? AppColors.brightViolet
+                        : AppColors.primaryPurple,
+                    backgroundColor: cardBg,
+                    labelStyle: TextStyle(
+                      color: selected ? Colors.white : primaryText,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    onSelected: (_) =>
+                        setSheetState(() => tempGender = opt.$1),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 18),
+              Text(
+                'SHOW ME IN SPARKS',
+                style: AppTypography.labelSmall.copyWith(
+                  color: isDark ? AppColors.softCoral : AppColors.mauve,
+                  fontWeight: FontWeight.w800,
+                  letterSpacing: 1.0,
+                ),
+              ),
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 8,
+                runSpacing: 8,
+                children: const [
+                  ('women', 'Women'),
+                  ('men', 'Men'),
+                  ('everyone', 'Everyone'),
+                  ('friends_only', 'Friends Only'),
+                ].map((opt) {
+                  final selected = tempInterested == opt.$1;
+                  return ChoiceChip(
+                    label: Text(opt.$2),
+                    selected: selected,
+                    selectedColor: const Color(0xFFFF5E7E),
+                    backgroundColor: cardBg,
+                    labelStyle: TextStyle(
+                      color: selected ? Colors.white : primaryText,
+                      fontWeight: FontWeight.w700,
+                    ),
+                    onSelected: (_) =>
+                        setSheetState(() => tempInterested = opt.$1),
+                  );
+                }).toList(),
+              ),
+              const SizedBox(height: 22),
+              Row(
+                children: [
+                  Expanded(
+                    flex: 2,
+                    child: OutlinedButton(
+                      style: OutlinedButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                        padding: const EdgeInsets.symmetric(horizontal: 10),
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: isSaving
+                          ? null
+                          : () {
+                              Navigator.of(ctx).pop();
+                              EditProfileSheet.show(context);
+                            },
+                      child: const Text(
+                        'Edit Profile',
+                        maxLines: 1,
+                        softWrap: false,
+                        overflow: TextOverflow.ellipsis,
+                      ),
+                    ),
+                  ),
+                  const SizedBox(width: 10),
+                  Expanded(
+                    flex: 3,
+                    child: ElevatedButton(
+                      style: ElevatedButton.styleFrom(
+                        minimumSize: const Size(0, 46),
+                        backgroundColor: isDark
+                            ? AppColors.brightViolet
+                            : AppColors.primaryPurple,
+                        foregroundColor: Colors.white,
+                        shape: RoundedRectangleBorder(
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                      ),
+                      onPressed: isSaving || user == null
+                          ? null
+                          : () async {
+                              setSheetState(() => isSaving = true);
+                              try {
+                                final updated = user.copyWith(
+                                  gender: tempGender,
+                                  interestedIn: tempInterested,
+                                );
+                                await ref
+                                    .read(authRepositoryProvider)
+                                    .updateProfile(updated);
+                                ref.read(currentUserProvider.notifier).state =
+                                    updated;
+                                if (!mounted) return;
+                                if (ctx.mounted) Navigator.of(ctx).pop();
+                                await ref
+                                    .read(sparksDeckProvider.notifier)
+                                    .refresh();
+                              } catch (e) {
+                                setSheetState(() => isSaving = false);
+                                if (mounted) {
+                                  ScaffoldMessenger.of(context).showSnackBar(
+                                    SnackBar(
+                                      backgroundColor: AppColors.error,
+                                      content: Text('Could not save: $e'),
+                                    ),
+                                  );
+                                }
+                              }
+                            },
+                      child: isSaving
+                          ? const SizedBox(
+                              width: 18,
+                              height: 18,
+                              child: CircularProgressIndicator(
+                                strokeWidth: 2,
+                                color: Colors.white,
+                              ),
+                            )
+                          : const Text(
+                              'Apply & Refresh',
+                              style: TextStyle(fontWeight: FontWeight.w800),
+                            ),
+                    ),
+                  ),
+                ],
+              ),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
   Future<void> _showInviteCirclePicker(SparkProfile profile) async {
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final experiences =
@@ -258,7 +490,7 @@ class _SparksViewState extends ConsumerState<SparksView> {
           Row(
             children: [
               GestureDetector(
-                onTap: () => EditProfileSheet.show(context),
+                onTap: _showSparksFilterSheet,
                 child: Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
@@ -395,6 +627,61 @@ class _SparksViewState extends ConsumerState<SparksView> {
               return Column(
                 crossAxisAlignment: CrossAxisAlignment.stretch,
                 children: [
+                  if (user != null && user.gender == null) ...[
+                    GestureDetector(
+                      onTap: _showSparksFilterSheet,
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 14,
+                          vertical: 11,
+                        ),
+                        decoration: BoxDecoration(
+                          color: (isDark
+                                  ? AppColors.brightViolet
+                                  : AppColors.primaryPurple)
+                              .withValues(alpha: 0.12),
+                          borderRadius: BorderRadius.circular(16),
+                          border: Border.all(
+                            color: (isDark
+                                    ? AppColors.brightViolet
+                                    : AppColors.primaryPurple)
+                                .withValues(alpha: 0.35),
+                          ),
+                        ),
+                        child: Row(
+                          children: [
+                            Icon(
+                              Icons.wc_rounded,
+                              size: 18,
+                              color: isDark
+                                  ? AppColors.brightViolet
+                                  : AppColors.primaryPurple,
+                            ),
+                            const SizedBox(width: 10),
+                            Expanded(
+                              child: Text(
+                                'Set your gender & preference to match men/women & join 50/50 circles',
+                                style: AppTypography.bodySmall.copyWith(
+                                  color: primaryText,
+                                  fontWeight: FontWeight.w600,
+                                  fontSize: 12,
+                                ),
+                              ),
+                            ),
+                            Icon(
+                              Icons.chevron_right_rounded,
+                              size: 18,
+                              color: isDark
+                                  ? AppColors.brightViolet
+                                  : AppColors.primaryPurple,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                    const SizedBox(height: 12),
+                  ],
+
                   // Who Sparked You Teaser / Unlocked Bar
                   if (state.incomingCount > 0) ...[
                     _buildIncomingSparksCard(
@@ -1032,7 +1319,7 @@ class _SparksViewState extends ConsumerState<SparksView> {
             children: [
               Expanded(
                 child: OutlinedButton(
-                  onPressed: () => EditProfileSheet.show(context),
+                  onPressed: _showSparksFilterSheet,
                   style: OutlinedButton.styleFrom(
                     minimumSize: const Size(0, 44),
                     shape: RoundedRectangleBorder(

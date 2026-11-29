@@ -10,6 +10,7 @@ import '../../../shared/widgets/botanical_leaf_decoration.dart';
 import '../../../shared/widgets/locked_feature_sheet.dart';
 import '../../auth/presentation/auth_providers.dart';
 import '../../entitlements/domain/entitlement_models.dart';
+import '../../profile/presentation/edit_profile_sheet.dart';
 import '../data/experiences_repository.dart';
 
 /// Join / Waitlist Confirmation Bottom Sheet
@@ -67,6 +68,17 @@ class _JoinExperienceSheetState extends ConsumerState<JoinExperienceSheet> {
         featureKey: FeatureGateKeys.priorityWaitlist,
       );
       if (!unlocked || !mounted) return;
+    } else {
+      final upcomingCount =
+          ref.read(myExperiencesProvider).valueOrNull?.upcoming.length ?? 0;
+      if (upcomingCount >= 2) {
+        final unlocked = await LockedFeatureSheet.ensureUnlocked(
+          context,
+          ref,
+          featureKey: FeatureGateKeys.unlimitedRsvps,
+        );
+        if (!unlocked || !mounted) return;
+      }
     }
     HapticFeedback.mediumImpact();
     setState(() {
@@ -528,23 +540,67 @@ class _JoinExperienceSheetState extends ConsumerState<JoinExperienceSheet> {
                               color: AppColors.error.withValues(alpha: 0.40),
                             ),
                           ),
-                          child: Row(
+                          child: Column(
+                            crossAxisAlignment: CrossAxisAlignment.start,
                             children: [
-                              const Icon(
-                                Icons.error_outline_rounded,
-                                color: AppColors.error,
-                                size: 18,
-                              ),
-                              const SizedBox(width: 8),
-                              Expanded(
-                                child: Text(
-                                  _errorMessage!,
-                                  style: AppTypography.bodySmall.copyWith(
+                              Row(
+                                children: [
+                                  const Icon(
+                                    Icons.error_outline_rounded,
                                     color: AppColors.error,
-                                    fontWeight: FontWeight.w600,
+                                    size: 18,
+                                  ),
+                                  const SizedBox(width: 8),
+                                  Expanded(
+                                    child: Text(
+                                      _errorMessage!,
+                                      style: AppTypography.bodySmall.copyWith(
+                                        color: AppColors.error,
+                                        fontWeight: FontWeight.w600,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                              if (_errorMessage!.toLowerCase().contains(
+                                'gender',
+                              )) ...[
+                                const SizedBox(height: 10),
+                                SizedBox(
+                                  width: double.infinity,
+                                  child: OutlinedButton.icon(
+                                    onPressed: () {
+                                      Navigator.of(context).pop();
+                                      EditProfileSheet.show(context);
+                                    },
+                                    style: OutlinedButton.styleFrom(
+                                      minimumSize: const Size(0, 38),
+                                      foregroundColor: isDark
+                                          ? AppColors.brightViolet
+                                          : AppColors.primaryPurple,
+                                      side: BorderSide(
+                                        color: isDark
+                                            ? AppColors.brightViolet
+                                            : AppColors.primaryPurple,
+                                      ),
+                                      shape: RoundedRectangleBorder(
+                                        borderRadius: BorderRadius.circular(12),
+                                      ),
+                                    ),
+                                    icon: const Icon(
+                                      Icons.person_outline_rounded,
+                                      size: 16,
+                                    ),
+                                    label: const Text(
+                                      'Set Gender in Profile',
+                                      style: TextStyle(
+                                        fontSize: 12.5,
+                                        fontWeight: FontWeight.w700,
+                                      ),
+                                    ),
                                   ),
                                 ),
-                              ),
+                              ],
                             ],
                           ),
                         ),

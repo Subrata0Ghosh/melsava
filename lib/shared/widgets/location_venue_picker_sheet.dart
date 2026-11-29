@@ -6,8 +6,12 @@ import 'package:flutter_riverpod/flutter_riverpod.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../core/services/location_providers.dart';
+import '../../core/services/supabase_service.dart';
 import '../../core/services/worldwide_location_service.dart';
+import '../../features/auth/presentation/auth_providers.dart';
 import '../../features/entitlements/domain/entitlement_models.dart';
+import '../../features/experiences/data/experiences_repository.dart';
+import '../../features/sparks/data/sparks_repository.dart';
 import 'full_screen_radar_map_sheet.dart';
 import 'locked_feature_sheet.dart';
 
@@ -23,13 +27,13 @@ class LocationVenuePickerSheet extends ConsumerStatefulWidget {
     this.onVenueSelected,
   });
 
-  static Future<void> show(
+  static Future<MeetupVenue?> show(
     BuildContext context, {
     bool selectVenueMode = false,
     Function(MeetupVenue venue)? onVenueSelected,
   }) {
     HapticFeedback.lightImpact();
-    return showModalBottomSheet(
+    return showModalBottomSheet<MeetupVenue>(
       context: context,
       useRootNavigator: true,
       isScrollControlled: true,
@@ -73,6 +77,64 @@ class _LocationVenuePickerSheetState
     super.dispose();
   }
 
+  Future<void> _syncLocationToBackend(WorldLocation loc) async {
+    await ref.read(userLocationProvider.notifier).setLocation(loc);
+    final client = SupabaseService.client;
+    if (SupabaseService.isConfigured &&
+        client != null &&
+        client.auth.currentUser != null &&
+        loc.city.trim().isNotEmpty) {
+      try {
+        await client.rpc(
+          'update_user_city',
+          params: {'p_city': loc.city.trim()},
+        );
+        final currentUser = ref.read(currentUserProvider);
+        if (currentUser != null) {
+          final updated = currentUser.copyWith(city: loc.city.trim());
+          ref.read(authRepositoryProvider).syncCachedUser(updated);
+          ref.read(currentUserProvider.notifier).state = updated;
+        }
+      } catch (e) {
+        debugPrint('[LocationVenuePickerSheet] City sync skipped: $e');
+      }
+    }
+    ref.invalidate(publishedExperiencesProvider);
+    ref.invalidate(newInYourAreaExperiencesProvider);
+    ref.invalidate(sparksDeckProvider);
+  }
+
+  Future<void> _completeVenueSelection(MeetupVenue venue) async {
+    if (widget.onVenueSelected != null) {
+      widget.onVenueSelected!(venue);
+      if (mounted) Navigator.pop(context, venue);
+      return;
+    }
+
+    final city = venue.city.trim().isNotEmpty
+        ? venue.city.trim()
+        : ref.read(userLocationProvider).city;
+    await _syncLocationToBackend(
+      WorldLocation(
+        name: venue.name,
+        city: city,
+        country: venue.country,
+        lat: venue.lat,
+        lon: venue.lon,
+      ),
+    );
+    if (mounted) {
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('📍 Exploring near ${venue.name} ($city)'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+      Navigator.pop(context, venue);
+    }
+  }
+
   Future<void> _selectWorldLocation(WorldLocation loc) async {
     final current = ref.read(userLocationProvider);
     final isChangingCity =
@@ -85,8 +147,21 @@ class _LocationVenuePickerSheetState
       );
       if (!unlocked || !mounted) return;
     }
-    await ref.read(userLocationProvider.notifier).setLocation(loc);
-    if (mounted) Navigator.pop(context);
+    await _syncLocationToBackend(loc);
+    if (mounted) {
+      Navigator.pop(
+        context,
+        MeetupVenue(
+          name: loc.name,
+          category: 'city',
+          address: loc.displayName,
+          city: loc.city,
+          country: loc.country,
+          lat: loc.lat,
+          lon: loc.lon,
+        ),
+      );
+    }
   }
 
   Future<void> _searchCities(String q) async {
@@ -126,7 +201,7 @@ class _LocationVenuePickerSheetState
     if (mounted) {
       setState(() => _isGpsLocating = false);
       if (gpsLoc != null) {
-        await ref.read(userLocationProvider.notifier).setLocation(gpsLoc);
+        await _syncLocationToBackend(gpsLoc);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
@@ -134,7 +209,18 @@ class _LocationVenuePickerSheetState
               duration: const Duration(seconds: 2),
             ),
           );
-          Navigator.pop(context);
+          Navigator.pop(
+            context,
+            MeetupVenue(
+              name: gpsLoc.name,
+              category: 'city',
+              address: gpsLoc.displayName,
+              city: gpsLoc.city,
+              country: gpsLoc.country,
+              lat: gpsLoc.lat,
+              lon: gpsLoc.lon,
+            ),
+          );
         }
       } else {
         ScaffoldMessenger.of(context).showSnackBar(
@@ -302,8 +388,7 @@ class _LocationVenuePickerSheetState
                   );
 
                   Navigator.pop(dialogCtx);
-                  widget.onVenueSelected?.call(newVenue);
-                  Navigator.pop(context);
+                  _completeVenueSelection(newVenue);
                 },
                 child: const Text('Add Spot'),
               ),
@@ -1000,8 +1085,7 @@ class _LocationVenuePickerSheetState
               isPickerMode: true,
             );
             if (picked != null && mounted) {
-              widget.onVenueSelected?.call(picked);
-              Navigator.pop(context);
+              await _completeVenueSelection(picked);
             }
           },
         ),
@@ -1104,8 +1188,7 @@ class _LocationVenuePickerSheetState
                 lat: currentLocation.lat,
                 lon: currentLocation.lon,
               );
-              widget.onVenueSelected?.call(customVenue);
-              Navigator.pop(context);
+              _completeVenueSelection(customVenue);
             },
           ),
         ],
@@ -1197,12 +1280,7 @@ class _LocationVenuePickerSheetState
                     size: 14,
                     color: AppColors.mutedText,
                   ),
-                  onTap: () {
-                    if (widget.onVenueSelected != null) {
-                      widget.onVenueSelected!(venue);
-                    }
-                    Navigator.pop(context);
-                  },
+                  onTap: () => _completeVenueSelection(venue),
                 ),
                 Divider(
                   height: 1,

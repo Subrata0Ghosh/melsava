@@ -145,13 +145,25 @@ class NotificationsSheet extends ConsumerWidget {
                     return InkWell(
                       borderRadius: BorderRadius.circular(16),
                       onTap: () {
+                        if (!item.isRead) {
+                          ref
+                              .read(notificationsRepositoryProvider)
+                              .markAsRead(item.id)
+                              .then((_) {
+                                ref.invalidate(appNotificationsProvider);
+                              });
+                        }
                         Navigator.of(context).pop();
-                        if (item.connectionId != null &&
+                        if (item.type == 'incoming_spark') {
+                          context.go('/discover?tab=sparks');
+                        } else if (item.connectionId != null &&
                             item.connectionId!.isNotEmpty) {
                           context.go('/connections');
                         } else if (item.experienceId != null &&
                             item.experienceId!.isNotEmpty) {
                           context.push('/e/${item.experienceId}');
+                        } else if (item.type.startsWith('verification')) {
+                          context.go('/profile');
                         } else {
                           context.push('/inbox');
                         }
