@@ -45,6 +45,12 @@
 	<true/>
 	<key>UIApplicationSupportsIndirectInputEvents</key>
 	<true/>
+	<key>NSLocationWhenInUseUsageDescription</key>
+	<string>MELSAVA uses your location to discover nearby cities, public meetup spots, and local experiences.</string>
+	<key>NSCameraUsageDescription</key>
+	<string>MELSAVA uses your camera for selfie identity verification and profile photos.</string>
+	<key>NSPhotoLibraryUsageDescription</key>
+	<string>MELSAVA uses your photo library to upload profile and circle cover photos.</string>
 	<key>CFBundleURLTypes</key>
 	<array>
 		<dict>

@@ -1,6 +1,7 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../../core/constants/app_colors.dart';
@@ -46,6 +47,7 @@ class _SelfieVerificationSheetState
   String? _fileExt;
   bool _isSubmitting = false;
   bool _submitted = false;
+  bool _needsSettings = false;
   String? _error;
 
   Future<void> _captureSelfie(ImageSource source) async {
@@ -66,12 +68,27 @@ class _SelfieVerificationSheetState
         setState(() {
           _imageBytes = bytes;
           _fileExt = ext;
+          _needsSettings = false;
           _error = null;
+        });
+      }
+    } on PlatformException catch (e) {
+      if (mounted) {
+        final isDenied =
+            e.code.contains('denied') || e.code.contains('permission');
+        setState(() {
+          _needsSettings = isDenied;
+          _error = isDenied
+              ? 'Camera or photo permission is denied. Enable access in app settings.'
+              : 'Camera unavailable: ${e.message ?? e.code}';
         });
       }
     } catch (e) {
       if (mounted) {
-        setState(() => _error = 'Camera unavailable: $e');
+        setState(() {
+          _needsSettings = false;
+          _error = 'Camera unavailable: $e';
+        });
       }
     }
   }
@@ -315,9 +332,23 @@ class _SelfieVerificationSheetState
               ),
             if (_error != null) ...[
               const SizedBox(height: 10),
-              Text(
-                _error!,
-                style: const TextStyle(color: AppColors.error, fontSize: 12),
+              Row(
+                children: [
+                  Expanded(
+                    child: Text(
+                      _error!,
+                      style: const TextStyle(
+                        color: AppColors.error,
+                        fontSize: 12,
+                      ),
+                    ),
+                  ),
+                  if (_needsSettings)
+                    TextButton(
+                      onPressed: Geolocator.openAppSettings,
+                      child: const Text('Open Settings'),
+                    ),
+                ],
               ),
             ],
             const SizedBox(height: 16),

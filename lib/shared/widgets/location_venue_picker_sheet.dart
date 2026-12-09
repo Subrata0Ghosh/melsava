@@ -8,6 +8,7 @@ import '../../core/constants/app_typography.dart';
 import '../../core/services/location_providers.dart';
 import '../../core/services/supabase_service.dart';
 import '../../core/services/worldwide_location_service.dart';
+import '../../core/utils/location_feedback.dart';
 import '../../features/auth/presentation/auth_providers.dart';
 import '../../features/entitlements/domain/entitlement_models.dart';
 import '../../features/experiences/data/experiences_repository.dart';
@@ -52,6 +53,8 @@ class LocationVenuePickerSheet extends ConsumerStatefulWidget {
 
 class _LocationVenuePickerSheetState
     extends ConsumerState<LocationVenuePickerSheet> {
+  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
   final TextEditingController _searchController = TextEditingController();
   Timer? _debounce;
   int _activeTab = 0; // 0: Any Area / City worldwide, 1: Meetup Venues / Shops
@@ -197,14 +200,16 @@ class _LocationVenuePickerSheetState
     HapticFeedback.lightImpact();
     setState(() => _isGpsLocating = true);
     final service = ref.read(worldwideLocationServiceProvider);
-    final gpsLoc = await service.getCurrentGpsLocation();
+    final gpsResult = await service.getCurrentGpsLocationWithStatus();
     if (mounted) {
       setState(() => _isGpsLocating = false);
-      if (gpsLoc != null) {
+      final gpsLoc = gpsResult.location;
+      if (gpsResult.isSuccess && gpsLoc != null) {
         await _syncLocationToBackend(gpsLoc);
         if (mounted) {
           ScaffoldMessenger.of(context).showSnackBar(
             SnackBar(
+              behavior: SnackBarBehavior.floating,
               content: Text('📍 Location updated to ${gpsLoc.displayName}!'),
               duration: const Duration(seconds: 2),
             ),
@@ -223,13 +228,10 @@ class _LocationVenuePickerSheetState
           );
         }
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'Could not access GPS. Please ensure location service is turned ON and permission is granted.',
-            ),
-            duration: Duration(seconds: 3),
-          ),
+        showGpsLocationIssueSnackBar(
+          context,
+          gpsResult.status,
+          messenger: _scaffoldMessengerKey.currentState,
         );
       }
     }
@@ -426,18 +428,23 @@ class _LocationVenuePickerSheetState
     final isDark = Theme.of(context).brightness == Brightness.dark;
     final currentLocation = ref.watch(userLocationProvider);
 
-    return DraggableScrollableSheet(
-      initialChildSize: 0.88,
-      maxChildSize: 0.96,
-      minChildSize: 0.5,
-      builder: (context, scrollController) {
-        return ClipRRect(
-          borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
-          child: BackdropFilter(
-            filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
-            child: Container(
-              color: isDark ? const Color(0xFF161224) : AppColors.warmIvory,
-              child: Column(
+    return ScaffoldMessenger(
+      key: _scaffoldMessengerKey,
+      child: DraggableScrollableSheet(
+        initialChildSize: 0.88,
+        maxChildSize: 0.96,
+        minChildSize: 0.5,
+        builder: (context, scrollController) {
+          return ClipRRect(
+            borderRadius: const BorderRadius.vertical(top: Radius.circular(28)),
+            child: Scaffold(
+              backgroundColor: Colors.transparent,
+              resizeToAvoidBottomInset: false,
+              body: BackdropFilter(
+                filter: ImageFilter.blur(sigmaX: 20, sigmaY: 20),
+                child: Container(
+                  color: isDark ? const Color(0xFF161224) : AppColors.warmIvory,
+                  child: Column(
                 children: [
                   // Drag Handle
                   const SizedBox(height: 12),
@@ -650,8 +657,10 @@ class _LocationVenuePickerSheetState
               ),
             ),
           ),
+        ),
         );
       },
+      ),
     );
   }
 

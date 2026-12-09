@@ -6,6 +6,7 @@ import 'package:latlong2/latlong.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../core/services/worldwide_location_service.dart';
+import '../../core/utils/location_feedback.dart';
 import 'full_screen_radar_map_sheet.dart';
 import 'location_venue_picker_sheet.dart';
 
@@ -107,10 +108,14 @@ class _ActivityRadarMapCardState extends State<ActivityRadarMapCard>
   Future<void> _recenter() async {
     HapticFeedback.lightImpact();
     _mapController.move(_cityCenter, 14.5);
-    final gpsLoc = await WorldwideLocationService.instance
-        .getCurrentGpsLocation();
-    if (mounted && gpsLoc != null) {
+    final gpsResult = await WorldwideLocationService.instance
+        .getCurrentGpsLocationWithStatus();
+    if (!mounted) return;
+    final gpsLoc = gpsResult.location;
+    if (gpsResult.isSuccess && gpsLoc != null) {
       _mapController.move(LatLng(gpsLoc.lat, gpsLoc.lon), 15.0);
+    } else {
+      showGpsLocationIssueSnackBar(context, gpsResult.status);
     }
   }
 

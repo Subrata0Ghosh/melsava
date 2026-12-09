@@ -7,6 +7,8 @@ import 'package:latlong2/latlong.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
 import '../../core/services/worldwide_location_service.dart';
+import '../../core/utils/external_links.dart';
+import '../../core/utils/location_feedback.dart';
 import 'glass_back_button.dart';
 
 /// Full-Screen Interactive Activity Radar & Map Picker
@@ -139,11 +141,12 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
   Future<void> _locateWithGps() async {
     HapticFeedback.lightImpact();
     setState(() => _isGpsLocating = true);
-    final gpsLoc = await WorldwideLocationService.instance
-        .getCurrentGpsLocation();
+    final gpsResult = await WorldwideLocationService.instance
+        .getCurrentGpsLocationWithStatus();
     if (mounted) {
       setState(() => _isGpsLocating = false);
-      if (gpsLoc != null) {
+      final gpsLoc = gpsResult.location;
+      if (gpsResult.isSuccess && gpsLoc != null) {
         setState(() {
           _currentLocation = gpsLoc;
         });
@@ -151,19 +154,13 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
         _loadVenues();
         ScaffoldMessenger.of(context).showSnackBar(
           SnackBar(
+            behavior: SnackBarBehavior.floating,
             content: Text('📍 Centered on ${gpsLoc.displayName}!'),
             duration: const Duration(seconds: 2),
           ),
         );
       } else {
-        ScaffoldMessenger.of(context).showSnackBar(
-          const SnackBar(
-            content: Text(
-              'GPS access unavailable. Please check location permissions.',
-            ),
-            duration: Duration(seconds: 3),
-          ),
-        );
+        showGpsLocationIssueSnackBar(context, gpsResult.status);
       }
     }
   }
@@ -874,44 +871,89 @@ class _FullScreenRadarMapSheetState extends State<FullScreenRadarMapSheet>
                             ],
                           ),
                           const SizedBox(height: 14),
-                          // Confirm Meetup Button
-                          ElevatedButton(
-                            style: ElevatedButton.styleFrom(
-                              backgroundColor: isDark
-                                  ? AppColors.brightViolet
-                                  : AppColors.primaryPurple,
-                              foregroundColor: Colors.white,
-                              padding: const EdgeInsets.symmetric(vertical: 12),
-                              shape: RoundedRectangleBorder(
-                                borderRadius: BorderRadius.circular(16),
-                              ),
-                            ),
-                            onPressed: _isResolvingPin
-                                ? null
-                                : () => _confirmMeetupSpot(_selectedVenue!),
-                            child: Row(
-                              mainAxisAlignment: MainAxisAlignment.center,
-                              children: [
-                                Icon(
-                                  widget.selectCityMode
-                                      ? Icons.my_location_rounded
-                                      : Icons.check_circle_outline_rounded,
-                                  size: 18,
-                                ),
-                                const SizedBox(width: 6),
-                                Text(
-                                  _isResolvingPin
-                                      ? 'Resolving Address...'
-                                      : (widget.selectCityMode
-                                            ? 'Use This Location ✓'
-                                            : 'Set as Meetup Spot ✓'),
-                                  style: const TextStyle(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 13.5,
+                          // Confirm Meetup & Directions Buttons
+                          Row(
+                            children: [
+                              Expanded(
+                                child: ElevatedButton(
+                                  style: ElevatedButton.styleFrom(
+                                    backgroundColor: isDark
+                                        ? AppColors.brightViolet
+                                        : AppColors.primaryPurple,
+                                    foregroundColor: Colors.white,
+                                    minimumSize: const Size(0, 48),
+                                    padding: const EdgeInsets.symmetric(
+                                      vertical: 12,
+                                    ),
+                                    shape: RoundedRectangleBorder(
+                                      borderRadius: BorderRadius.circular(16),
+                                    ),
+                                  ),
+                                  onPressed: _isResolvingPin
+                                      ? null
+                                      : () =>
+                                            _confirmMeetupSpot(_selectedVenue!),
+                                  child: Row(
+                                    mainAxisAlignment: MainAxisAlignment.center,
+                                    children: [
+                                      Icon(
+                                        widget.selectCityMode
+                                            ? Icons.my_location_rounded
+                                            : Icons
+                                                  .check_circle_outline_rounded,
+                                        size: 18,
+                                      ),
+                                      const SizedBox(width: 6),
+                                      Flexible(
+                                        child: Text(
+                                          _isResolvingPin
+                                              ? 'Resolving Address...'
+                                              : (widget.selectCityMode
+                                                    ? 'Use This Location ✓'
+                                                    : 'Set as Meetup Spot ✓'),
+                                          overflow: TextOverflow.ellipsis,
+                                          style: const TextStyle(
+                                            fontWeight: FontWeight.w800,
+                                            fontSize: 13.5,
+                                          ),
+                                        ),
+                                      ),
+                                    ],
                                   ),
                                 ),
-                              ],
-                            ),
+                              ),
+                              const SizedBox(width: 10),
+                              OutlinedButton(
+                                style: OutlinedButton.styleFrom(
+                                  foregroundColor: const Color(0xFF10B981),
+                                  minimumSize: const Size(52, 48),
+                                  side: BorderSide(
+                                    color: const Color(
+                                      0xFF10B981,
+                                    ).withValues(alpha: 0.45),
+                                  ),
+                                  padding: const EdgeInsets.symmetric(
+                                    horizontal: 14,
+                                    vertical: 12,
+                                  ),
+                                  shape: RoundedRectangleBorder(
+                                    borderRadius: BorderRadius.circular(16),
+                                  ),
+                                ),
+                                onPressed: _isResolvingPin
+                                    ? null
+                                    : () => openMapsDirections(
+                                        context,
+                                        lat: _selectedVenue!.lat,
+                                        lon: _selectedVenue!.lon,
+                                        label: _selectedVenue!.name,
+                                      ),
+                                child: const Icon(
+                                  Icons.directions_rounded,
+                                  size: 20,
+                                ),
+                              ),
+                            ],
                           ),
                         ] else ...[
                           const Text(

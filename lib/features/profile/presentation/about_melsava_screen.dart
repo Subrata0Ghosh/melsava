@@ -1,9 +1,9 @@
 import 'package:flutter/material.dart';
-import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_constants.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/utils/external_links.dart';
 import '../../../shared/widgets/melsava_logo.dart';
 
 /// Screen 15 (from Image 3 / Master Design): About MELSAVA Philosophy & Community Links
@@ -353,18 +353,7 @@ class AboutMelsavaScreen extends StatelessWidget {
       message: label,
       child: InkWell(
         borderRadius: BorderRadius.circular(20),
-        onTap: () async {
-          HapticFeedback.lightImpact();
-          await Clipboard.setData(ClipboardData(text: url));
-          if (!context.mounted) return;
-          ScaffoldMessenger.of(context).showSnackBar(
-            SnackBar(
-              behavior: SnackBarBehavior.floating,
-              content: Text('$label link copied: $url'),
-              duration: const Duration(seconds: 2),
-            ),
-          );
-        },
+        onTap: () => openExternalUrl(context, url, label: label),
         child: Container(
           width: 38,
           height: 38,

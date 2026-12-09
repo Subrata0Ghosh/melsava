@@ -5,21 +5,37 @@ import 'package:flutter/services.dart';
 import 'package:go_router/go_router.dart';
 import '../../core/constants/app_colors.dart';
 import '../../core/constants/app_typography.dart';
+import '../../core/services/app_update_service.dart';
 import '../experiences/presentation/experience_hub_sheet.dart';
 import '../experiences/data/experiences_repository.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 
-class MainShellScreen extends ConsumerWidget {
+class MainShellScreen extends ConsumerStatefulWidget {
   final StatefulNavigationShell navigationShell;
 
   const MainShellScreen({super.key, required this.navigationShell});
 
+  @override
+  ConsumerState<MainShellScreen> createState() => _MainShellScreenState();
+}
+
+class _MainShellScreenState extends ConsumerState<MainShellScreen> {
+  @override
+  void initState() {
+    super.initState();
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (mounted) {
+        AppUpdateService.instance.promptUpdateIfAvailable(context);
+      }
+    });
+  }
+
   void _onBranchTap(int branchIndex) {
-    if (branchIndex != navigationShell.currentIndex) {
+    if (branchIndex != widget.navigationShell.currentIndex) {
       HapticFeedback.lightImpact();
-      navigationShell.goBranch(
+      widget.navigationShell.goBranch(
         branchIndex,
-        initialLocation: branchIndex == navigationShell.currentIndex,
+        initialLocation: branchIndex == widget.navigationShell.currentIndex,
       );
     }
   }
@@ -33,18 +49,18 @@ class MainShellScreen extends ConsumerWidget {
     if (activeExp != null) {
       ExperienceHubSheet.show(context, experience: activeExp);
     } else {
-      navigationShell.goBranch(1, initialLocation: true);
+      widget.navigationShell.goBranch(1, initialLocation: true);
     }
   }
 
   @override
-  Widget build(BuildContext context, WidgetRef ref) {
+  Widget build(BuildContext context) {
     final isDark = Theme.of(context).brightness == Brightness.dark;
-    final currentIndex = navigationShell.currentIndex;
+    final currentIndex = widget.navigationShell.currentIndex;
 
     return Scaffold(
       extendBody: true, // Content flows behind floating glass navbar
-      body: navigationShell,
+      body: widget.navigationShell,
       bottomNavigationBar: _buildGlassmorphicNavBar(
         context,
         ref,
@@ -318,20 +334,25 @@ class _AnimatedNavTabItemState extends State<_AnimatedNavTabItem> {
                   ),
                 ),
                 const SizedBox(height: 2),
-                // Smooth Text Styling
-                AnimatedDefaultTextStyle(
-                  duration: const Duration(milliseconds: 240),
-                  curve: Curves.easeOutCubic,
-                  style: AppTypography.labelSmall.copyWith(
-                    fontSize: 10.5,
-                    fontWeight: isSelected ? FontWeight.w800 : FontWeight.w500,
-                    letterSpacing: isSelected ? -0.1 : 0.0,
-                    color: isSelected ? activeColor : inactiveColor,
-                  ),
-                  child: Text(
-                    widget.label,
-                    maxLines: 1,
-                    overflow: TextOverflow.ellipsis,
+                // Smooth Text Styling (scale down slightly if needed so 'Connections' never truncates)
+                FittedBox(
+                  fit: BoxFit.scaleDown,
+                  child: AnimatedDefaultTextStyle(
+                    duration: const Duration(milliseconds: 240),
+                    curve: Curves.easeOutCubic,
+                    style: AppTypography.labelSmall.copyWith(
+                      fontSize: 10.5,
+                      fontWeight: isSelected
+                          ? FontWeight.w800
+                          : FontWeight.w500,
+                      letterSpacing: isSelected ? -0.15 : -0.1,
+                      color: isSelected ? activeColor : inactiveColor,
+                    ),
+                    child: Text(
+                      widget.label,
+                      maxLines: 1,
+                      softWrap: false,
+                    ),
                   ),
                 ),
                 const SizedBox(height: 3),

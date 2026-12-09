@@ -1,11 +1,13 @@
 import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
+import 'package:geolocator/geolocator.dart';
 import 'package:image_picker/image_picker.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/services/location_providers.dart';
 import '../../../core/services/worldwide_location_service.dart';
+import '../../../core/utils/location_feedback.dart';
 import '../../../shared/widgets/app_smart_image.dart';
 import '../../../shared/widgets/location_venue_picker_sheet.dart';
 import '../../auth/presentation/auth_providers.dart';
@@ -36,6 +38,8 @@ class EditProfileSheet extends ConsumerStatefulWidget {
 }
 
 class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
+  final GlobalKey<ScaffoldMessengerState> _scaffoldMessengerKey =
+      GlobalKey<ScaffoldMessengerState>();
   late TextEditingController _nameController;
   late TextEditingController _bioController;
   late String _selectedAvatar;
@@ -46,6 +50,7 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
   final Set<String> _selectedInterests = {};
   XFile? _pendingAvatarFile;
   bool _isSaving = false;
+  bool _isGpsLocating = false;
 
   static const List<Map<String, dynamic>> _intentOptions = [
     {
@@ -130,6 +135,42 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
     super.dispose();
   }
 
+  void _showSheetSnackBar(SnackBar snackBar) {
+    final messenger =
+        _scaffoldMessengerKey.currentState ?? ScaffoldMessenger.maybeOf(context);
+    messenger?.hideCurrentSnackBar();
+    messenger?.showSnackBar(snackBar);
+  }
+
+  Future<void> _detectCityWithGps() async {
+    if (_isGpsLocating) return;
+    HapticFeedback.lightImpact();
+    setState(() => _isGpsLocating = true);
+    final res = await WorldwideLocationService.instance
+        .getCurrentGpsLocationWithStatus();
+    if (!mounted) return;
+    setState(() => _isGpsLocating = false);
+    final loc = res.location;
+    if (res.isSuccess && loc != null) {
+      await ref.read(userLocationProvider.notifier).setLocation(loc);
+      if (!mounted) return;
+      setState(() => _selectedCity = loc.city);
+      _showSheetSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('📍 Location updated to ${loc.displayName}'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } else {
+      showGpsLocationIssueSnackBar(
+        context,
+        res.status,
+        messenger: _scaffoldMessengerKey.currentState,
+      );
+    }
+  }
+
   Future<void> _pickCustomAvatar() async {
     HapticFeedback.lightImpact();
     try {
@@ -145,24 +186,59 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
           _selectedAvatar = picked.path;
         });
       }
+    } on PlatformException catch (e) {
+      debugPrint('Avatar pick error: $e');
+      if (!mounted) return;
+      final isDenied =
+          e.code.contains('denied') || e.code.contains('permission');
+      _showSheetSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.error,
+          content: Text(
+            isDenied
+                ? 'Photo access denied. Enable Photos permission in settings.'
+                : 'Could not open gallery right now.',
+          ),
+          action: isDenied
+              ? SnackBarAction(
+                  label: 'Settings',
+                  textColor: Colors.white,
+                  onPressed: Geolocator.openAppSettings,
+                )
+              : null,
+        ),
+      );
     } catch (e) {
       debugPrint('Avatar pick error: $e');
+      if (!mounted) return;
+      _showSheetSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          backgroundColor: AppColors.error,
+          content: Text('Could not pick photo right now. Please try again.'),
+        ),
+      );
     }
   }
 
   Future<void> _saveProfile() async {
     final currentUser = ref.read(currentUserProvider);
     if (currentUser == null) {
-      ScaffoldMessenger.of(context).showSnackBar(
-        const SnackBar(content: Text('Please log in to edit your profile.')),
+      _showSheetSnackBar(
+        const SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('Please log in to edit your profile.'),
+        ),
       );
       return;
     }
 
     final name = _nameController.text.trim();
     if (name.length < 2) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      _showSheetSnackBar(
         const SnackBar(
+          behavior: SnackBarBehavior.floating,
           content: Text('Display name must be at least 2 characters'),
         ),
       );
@@ -170,8 +246,9 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
     }
 
     if (name.length > 50) {
-      ScaffoldMessenger.of(context).showSnackBar(
+      _showSheetSnackBar(
         const SnackBar(
+          behavior: SnackBarBehavior.floating,
           content: Text('Display name cannot exceed 50 characters'),
         ),
       );
@@ -266,8 +343,9 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
       if (!mounted) return;
       setState(() => _isSaving = false);
       // Retain edited form values and offer retry
-      ScaffoldMessenger.of(context).showSnackBar(
+      _showSheetSnackBar(
         SnackBar(
+          behavior: SnackBarBehavior.floating,
           backgroundColor: AppColors.error,
           duration: const Duration(seconds: 6),
           content: Text('Failed to update profile: $e'),
@@ -296,20 +374,27 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
         ? const Color(0xFF382F4D)
         : const Color(0xFFE9E4F5);
 
-    return Container(
-      height: MediaQuery.of(context).size.height * 0.88,
-      decoration: BoxDecoration(
-        color: sheetBg,
-        borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
-        boxShadow: [
-          BoxShadow(
-            color: Colors.black.withValues(alpha: 0.35),
-            blurRadius: 36,
-            offset: const Offset(0, -10),
-          ),
-        ],
-      ),
-      child: Column(
+    return ScaffoldMessenger(
+      key: _scaffoldMessengerKey,
+      child: Container(
+        height: MediaQuery.of(context).size.height * 0.88,
+        decoration: BoxDecoration(
+          color: sheetBg,
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+          boxShadow: [
+            BoxShadow(
+              color: Colors.black.withValues(alpha: 0.35),
+              blurRadius: 36,
+              offset: const Offset(0, -10),
+            ),
+          ],
+        ),
+        child: ClipRRect(
+          borderRadius: const BorderRadius.vertical(top: Radius.circular(32)),
+          child: Scaffold(
+            backgroundColor: Colors.transparent,
+            resizeToAvoidBottomInset: false,
+            body: Column(
         children: [
           // Top Drag Pill
           Container(
@@ -514,65 +599,123 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
                   // ── City Location Selector (Worldwide + Map) ──
                   _buildSectionHeader('CITY LOCATION', isDark),
                   const SizedBox(height: 8),
-                  InkWell(
-                    borderRadius: BorderRadius.circular(16),
-                    onTap: () async {
-                      await LocationVenuePickerSheet.show(context);
-                      if (!mounted) return;
-                      final pickedCity = ref.read(userLocationProvider).city;
-                      if (pickedCity.isNotEmpty) {
-                        setState(() => _selectedCity = pickedCity);
-                      }
-                    },
-                    child: Container(
-                      padding: const EdgeInsets.symmetric(
-                        horizontal: 16,
-                        vertical: 14,
-                      ),
-                      decoration: BoxDecoration(
-                        color: cardBg,
-                        borderRadius: BorderRadius.circular(16),
-                        border: Border.all(color: borderColor, width: 1.0),
-                      ),
-                      child: Row(
-                        children: [
-                          const Icon(
-                            Icons.location_on_rounded,
-                            size: 18,
-                            color: Color(0xFF8B5CF6),
-                          ),
-                          const SizedBox(width: 10),
-                          Expanded(
-                            child: Text(
-                              _selectedCity.isNotEmpty
-                                  ? _selectedCity
-                                  : 'Choose city or pick on map',
-                              style: TextStyle(
-                                color: primaryTextColor,
-                                fontWeight: FontWeight.w600,
-                                fontSize: 14,
+                  Row(
+                    children: [
+                      Expanded(
+                        child: InkWell(
+                          borderRadius: BorderRadius.circular(16),
+                          onTap: () async {
+                            await LocationVenuePickerSheet.show(context);
+                            if (!mounted) return;
+                            final pickedCity = ref
+                                .read(userLocationProvider)
+                                .city;
+                            if (pickedCity.isNotEmpty) {
+                              setState(() => _selectedCity = pickedCity);
+                            }
+                          },
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 16,
+                              vertical: 14,
+                            ),
+                            decoration: BoxDecoration(
+                              color: cardBg,
+                              borderRadius: BorderRadius.circular(16),
+                              border: Border.all(
+                                color: borderColor,
+                                width: 1.0,
                               ),
                             ),
-                          ),
-                          Text(
-                            'Change',
-                            style: TextStyle(
-                              color: isDark
-                                  ? AppColors.brightViolet
-                                  : AppColors.primaryPurple,
-                              fontWeight: FontWeight.w700,
-                              fontSize: 12.5,
+                            child: Row(
+                              children: [
+                                const Icon(
+                                  Icons.location_on_rounded,
+                                  size: 18,
+                                  color: Color(0xFF8B5CF6),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: Text(
+                                    _selectedCity.isNotEmpty
+                                        ? _selectedCity
+                                        : 'Choose city or pick on map',
+                                    style: TextStyle(
+                                      color: primaryTextColor,
+                                      fontWeight: FontWeight.w600,
+                                      fontSize: 14,
+                                    ),
+                                  ),
+                                ),
+                                Text(
+                                  'Change',
+                                  style: TextStyle(
+                                    color: isDark
+                                        ? AppColors.brightViolet
+                                        : AppColors.primaryPurple,
+                                    fontWeight: FontWeight.w700,
+                                    fontSize: 12.5,
+                                  ),
+                                ),
+                                const SizedBox(width: 4),
+                                Icon(
+                                  Icons.chevron_right_rounded,
+                                  color: mutedTextColor,
+                                  size: 18,
+                                ),
+                              ],
                             ),
                           ),
-                          const SizedBox(width: 4),
-                          Icon(
-                            Icons.chevron_right_rounded,
-                            color: mutedTextColor,
-                            size: 18,
-                          ),
-                        ],
+                        ),
                       ),
-                    ),
+                      const SizedBox(width: 8),
+                      InkWell(
+                        borderRadius: BorderRadius.circular(16),
+                        onTap: _isGpsLocating ? null : _detectCityWithGps,
+                        child: Container(
+                          height: 48,
+                          padding: const EdgeInsets.symmetric(horizontal: 12),
+                          decoration: BoxDecoration(
+                            color: cardBg,
+                            borderRadius: BorderRadius.circular(16),
+                            border: Border.all(color: borderColor, width: 1.0),
+                          ),
+                          child: Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              if (_isGpsLocating)
+                                const SizedBox(
+                                  width: 16,
+                                  height: 16,
+                                  child: CircularProgressIndicator(
+                                    strokeWidth: 2,
+                                    color: Color(0xFF8B5CF6),
+                                  ),
+                                )
+                              else
+                                Icon(
+                                  Icons.my_location_rounded,
+                                  size: 18,
+                                  color: isDark
+                                      ? AppColors.brightViolet
+                                      : AppColors.primaryPurple,
+                                ),
+                              const SizedBox(width: 5),
+                              Text(
+                                'GPS',
+                                style: TextStyle(
+                                  color: isDark
+                                      ? AppColors.brightViolet
+                                      : AppColors.primaryPurple,
+                                  fontWeight: FontWeight.w700,
+                                  fontSize: 12.5,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      ),
+                    ],
                   ),
 
                   const SizedBox(height: 20),
@@ -916,6 +1059,9 @@ class _EditProfileSheetState extends ConsumerState<EditProfileSheet> {
             ),
           ),
         ],
+      ),
+      ),
+      ),
       ),
     );
   }

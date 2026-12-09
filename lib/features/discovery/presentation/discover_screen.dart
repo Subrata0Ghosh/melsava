@@ -52,12 +52,19 @@ class DiscoverScreen extends ConsumerStatefulWidget {
 
 class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
   final TextEditingController _searchController = TextEditingController();
+  final ScrollController _scrollController = ScrollController();
 
   String _searchQuery = '';
   String? _selectedIntent;
   String _selectedCategory = 'All';
   bool _onlyMyCity = false;
-  int _viewMode = 0; // 0: Curated Feed, 1: Live Radar, 2: Daily Sparks
+  int _viewMode = 0; // 0: Circles, 1: Live Radar, 2: Daily Sparks
+
+  bool get _hasActiveFilters =>
+      _searchQuery.trim().isNotEmpty ||
+      _selectedCategory != 'All' ||
+      _selectedIntent != null ||
+      _onlyMyCity;
 
   final List<String> _defaultCategories = [
     'All',
@@ -95,8 +102,43 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
 
   @override
   void dispose() {
+    _scrollController.dispose();
     _searchController.dispose();
     super.dispose();
+  }
+
+  void _scrollToTop() {
+    WidgetsBinding.instance.addPostFrameCallback((_) {
+      if (_scrollController.hasClients && _scrollController.offset > 0) {
+        _scrollController.animateTo(
+          0,
+          duration: const Duration(milliseconds: 260),
+          curve: Curves.easeOutCubic,
+        );
+      }
+    });
+  }
+
+  void _selectCategory(String category, {bool scrollToResults = false}) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _viewMode = 0;
+      _selectedCategory = category;
+    });
+    if (scrollToResults && category != 'All') {
+      _scrollToTop();
+    }
+  }
+
+  void _selectIntent(String? intent, {bool scrollToResults = false}) {
+    HapticFeedback.selectionClick();
+    setState(() {
+      _viewMode = 0;
+      _selectedIntent = _selectedIntent == intent ? null : intent;
+    });
+    if (scrollToResults && _selectedIntent != null) {
+      _scrollToTop();
+    }
   }
 
   Future<void> _openJoinFlow(ExperienceModel experience) async {
@@ -220,6 +262,7 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
               await ref.read(publishedExperiencesProvider.future);
             },
             child: CustomScrollView(
+              controller: _scrollController,
               physics: const AlwaysScrollableScrollPhysics(
                 parent: ClampingScrollPhysics(),
               ),
@@ -517,23 +560,47 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                                     setState(() => _searchQuery = '');
                                   },
                                 )
-                              : Container(
-                                  margin: const EdgeInsets.all(8),
-                                  padding: const EdgeInsets.all(4),
-                                  decoration: BoxDecoration(
-                                    color:
-                                        (isDark
-                                                ? const Color(0xFFF59E0B)
-                                                : const Color(0xFFEAB308))
-                                            .withValues(alpha: 0.14),
-                                    borderRadius: BorderRadius.circular(8),
-                                  ),
-                                  child: Icon(
-                                    Icons.tune_rounded,
-                                    color: isDark
-                                        ? const Color(0xFFFBBF24)
-                                        : const Color(0xFFD97706),
-                                    size: 16,
+                              : GestureDetector(
+                                  onTap: () {
+                                    HapticFeedback.lightImpact();
+                                    ExploreAllCategoriesSheet.show(
+                                      context,
+                                      selectedCategory: _selectedCategory,
+                                      onSelectCategory: (cat) =>
+                                          _selectCategory(
+                                            cat,
+                                            scrollToResults: true,
+                                          ),
+                                    );
+                                  },
+                                  child: Container(
+                                    margin: const EdgeInsets.all(8),
+                                    padding: const EdgeInsets.all(4),
+                                    decoration: BoxDecoration(
+                                      color:
+                                          (_hasActiveFilters
+                                                  ? AppColors.primaryPurple
+                                                  : (isDark
+                                                        ? const Color(
+                                                            0xFFF59E0B,
+                                                          )
+                                                        : const Color(
+                                                            0xFFEAB308,
+                                                          )))
+                                              .withValues(alpha: 0.14),
+                                      borderRadius: BorderRadius.circular(8),
+                                    ),
+                                    child: Icon(
+                                      Icons.tune_rounded,
+                                      color: _hasActiveFilters
+                                          ? (isDark
+                                                ? AppColors.brightViolet
+                                                : AppColors.primaryPurple)
+                                          : (isDark
+                                                ? const Color(0xFFFBBF24)
+                                                : const Color(0xFFD97706)),
+                                      size: 16,
+                                    ),
                                   ),
                                 ),
                           border: InputBorder.none,
@@ -615,659 +682,21 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                     ),
                   )
                 else ...[
-                  // ── 3D Stacked Trending Cards Deck ──
-                  if (heroExperiences.isNotEmpty)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.only(bottom: 12),
-                        child: StackedTrendingCardsDeck(
-                          experiences: heroExperiences,
-                          onCardTap: (exp) {
-                            ExperienceDetailSheet.show(
-                              context,
-                              experience: exp,
-                            );
-                          },
-                          onJoinTap: (exp) => _openJoinFlow(exp),
-                        ),
-                      ),
-                    ),
-
-                  // ── Popular Categories ──
+                  // ── Top Mode Switcher (Circles | Sparks | Radar) ──
                   SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.only(bottom: 10),
-                      child: PopularCategoriesRow(
-                        selectedCategory: _selectedCategory,
-                        onCategorySelected: (cat) {
-                          setState(() => _selectedCategory = cat);
-                        },
-                        onSeeAllTap: () {
-                          ExploreAllCategoriesSheet.show(
-                            context,
-                            selectedCategory: _selectedCategory,
-                            onSelectCategory: (cat) {
-                              setState(() => _selectedCategory = cat);
-                            },
-                          );
-                        },
-                      ),
+                    child: _buildModeSwitcher(
+                      isDark: isDark,
+                      primaryTextColor: primaryTextColor,
+                      mutedTextColor: mutedTextColor,
                     ),
                   ),
 
-                  // ── New in Your Area Section (Cold-Start Fairness) ──
-                  ref
-                      .watch(newInYourAreaExperiencesProvider)
-                      .when(
-                        data: (newCircles) {
-                          if (newCircles.isEmpty) {
-                            return const SliverToBoxAdapter(
-                              child: SizedBox.shrink(),
-                            );
-                          }
-                          return SliverToBoxAdapter(
-                            child: Padding(
-                              padding: const EdgeInsets.only(bottom: 16),
-                              child: Column(
-                                crossAxisAlignment: CrossAxisAlignment.start,
-                                children: [
-                                  Padding(
-                                    padding: const EdgeInsets.symmetric(
-                                      horizontal: 20,
-                                    ),
-                                    child: Row(
-                                      mainAxisAlignment:
-                                          MainAxisAlignment.spaceBetween,
-                                      children: [
-                                        Row(
-                                          children: [
-                                            Container(
-                                              padding:
-                                                  const EdgeInsets.symmetric(
-                                                    horizontal: 7,
-                                                    vertical: 3,
-                                                  ),
-                                              decoration: BoxDecoration(
-                                                color: const Color(
-                                                  0xFF10B981,
-                                                ).withValues(alpha: 0.15),
-                                                borderRadius:
-                                                    BorderRadius.circular(8),
-                                              ),
-                                              child: const Text(
-                                                'NEW',
-                                                style: TextStyle(
-                                                  color: Color(0xFF10B981),
-                                                  fontWeight: FontWeight.w900,
-                                                  fontSize: 10,
-                                                  letterSpacing: 0.5,
-                                                ),
-                                              ),
-                                            ),
-                                            const SizedBox(width: 8),
-                                            Text(
-                                              'New in your area',
-                                              style: AppTypography.titleMedium
-                                                  .copyWith(
-                                                    fontWeight: FontWeight.w800,
-                                                    fontSize: 16.5,
-                                                    color: primaryTextColor,
-                                                  ),
-                                            ),
-                                          ],
-                                        ),
-                                        GestureDetector(
-                                          onTap: _openLocationPicker,
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                Icons.location_on_rounded,
-                                                size: 13,
-                                                color: isDark
-                                                    ? AppColors.brightViolet
-                                                    : AppColors.primaryPurple,
-                                              ),
-                                              const SizedBox(width: 3),
-                                              Text(
-                                                userLoc.city.isNotEmpty
-                                                    ? userLoc.city
-                                                    : (user?.city?.isNotEmpty ==
-                                                              true
-                                                          ? user!.city!
-                                                          : 'Nearby'),
-                                                style: AppTypography.labelSmall
-                                                    .copyWith(
-                                                      color: isDark
-                                                          ? AppColors.brightViolet
-                                                          : AppColors
-                                                                .primaryPurple,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      fontSize: 12,
-                                                    ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ],
-                                    ),
-                                  ),
-                                  const SizedBox(height: 10),
-                                  SizedBox(
-                                    height: 165,
-                                    child: ListView.separated(
-                                      scrollDirection: Axis.horizontal,
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 20,
-                                      ),
-                                      itemCount: newCircles.length,
-                                      separatorBuilder: (_, _) =>
-                                          const SizedBox(width: 14),
-                                      itemBuilder: (ctx, idx) {
-                                        final circle = newCircles[idx];
-                                        return _buildNewCircleCard(
-                                          circle,
-                                          isDark: isDark,
-                                          borderColor: isDark
-                                              ? AppColors.darkBorder
-                                              : const Color(0xFFEDE9FE),
-                                          primaryTextColor: primaryTextColor,
-                                          mutedTextColor: mutedTextColor,
-                                        );
-                                      },
-                                    ),
-                                  ),
-                                ],
-                              ),
-                            ),
-                          );
-                        },
-                        loading: () =>
-                            const SliverToBoxAdapter(child: SizedBox.shrink()),
-                        error: (_, _) =>
-                            const SliverToBoxAdapter(child: SizedBox.shrink()),
-                      ),
-
-                  // ── Featured Upcoming Experience Preview ──
-                  if (featuredExp != null)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
-                        child: Column(
-                          crossAxisAlignment: CrossAxisAlignment.start,
-                          children: [
-                            Row(
-                              mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                              children: [
-                                Text(
-                                  'Upcoming Experiences',
-                                  style: AppTypography.titleMedium.copyWith(
-                                    fontWeight: FontWeight.w800,
-                                    fontSize: 16.5,
-                                    color: primaryTextColor,
-                                  ),
-                                ),
-                                GestureDetector(
-                                  onTap: () => context.go('/experiences'),
-                                  child: Text(
-                                    'See all →',
-                                    style: AppTypography.labelSmall.copyWith(
-                                      color: isDark
-                                          ? AppColors.brightViolet
-                                          : AppColors.primaryPurple,
-                                      fontWeight: FontWeight.w700,
-                                      fontSize: 12,
-                                    ),
-                                  ),
-                                ),
-                              ],
-                            ),
-                            const SizedBox(height: 10),
-                            GestureDetector(
-                              onTap: () {
-                                ExperienceDetailSheet.show(
-                                  context,
-                                  experience: featuredExp,
-                                );
-                              },
-                              child: Container(
-                                padding: const EdgeInsets.all(12),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? AppColors.darkElevated
-                                      : Colors.white,
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: isDark
-                                        ? AppColors.darkBorder
-                                        : const Color(0xFFEDE9FE),
-                                    width: 0.9,
-                                  ),
-                                  boxShadow: [
-                                    BoxShadow(
-                                      color: Colors.black.withValues(
-                                        alpha: isDark ? 0.25 : 0.035,
-                                      ),
-                                      blurRadius: 12,
-                                      offset: const Offset(0, 4),
-                                    ),
-                                  ],
-                                ),
-                                child: Row(
-                                  children: [
-                                    ClipRRect(
-                                      borderRadius: BorderRadius.circular(14),
-                                      child: SizedBox(
-                                        width: 66,
-                                        height: 66,
-                                        child: AppSmartImage(
-                                          imagePath: featuredExp.coverImageUrl,
-                                          categoryHint:
-                                              '${featuredExp.title} ${featuredExp.categoryName}',
-                                          fit: BoxFit.cover,
-                                        ),
-                                      ),
-                                    ),
-                                    const SizedBox(width: 14),
-                                    Expanded(
-                                      child: Column(
-                                        crossAxisAlignment:
-                                            CrossAxisAlignment.start,
-                                        children: [
-                                          Text(
-                                            featuredExp.title,
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: AppTypography.titleSmall
-                                                .copyWith(
-                                                  fontWeight: FontWeight.w800,
-                                                  fontSize: 14.5,
-                                                  color: primaryTextColor,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 3),
-                                          Text(
-                                            dateFormat.format(
-                                              featuredExp.startsAt,
-                                            ),
-                                            style: AppTypography.bodySmall
-                                                .copyWith(
-                                                  color: mutedTextColor,
-                                                  fontSize: 12,
-                                                  fontWeight: FontWeight.w500,
-                                                ),
-                                          ),
-                                          const SizedBox(height: 2),
-                                          Text(
-                                            featuredExp.isOnline
-                                                ? 'Online Experience'
-                                                : (featuredExp
-                                                          .venueName
-                                                          .isNotEmpty
-                                                      ? featuredExp.venueName
-                                                      : featuredExp.city),
-                                            maxLines: 1,
-                                            overflow: TextOverflow.ellipsis,
-                                            style: AppTypography.bodySmall
-                                                .copyWith(
-                                                  color: isDark
-                                                      ? AppColors.brightViolet
-                                                      : AppColors.primaryPurple,
-                                                  fontSize: 11.5,
-                                                  fontWeight: FontWeight.w600,
-                                                ),
-                                          ),
-                                        ],
-                                      ),
-                                    ),
-                                    const SizedBox(width: 8),
-                                    Container(
-                                      padding: const EdgeInsets.symmetric(
-                                        horizontal: 10,
-                                        vertical: 5,
-                                      ),
-                                      decoration: BoxDecoration(
-                                        color:
-                                            (isDark
-                                                    ? AppColors.brightViolet
-                                                    : AppColors.primaryPurple)
-                                                .withValues(alpha: 0.12),
-                                        borderRadius: BorderRadius.circular(12),
-                                      ),
-                                      child: Text(
-                                        '${featuredExp.currentParticipants} Joined',
-                                        style: TextStyle(
-                                          color: isDark
-                                              ? AppColors.brightViolet
-                                              : AppColors.primaryPurple,
-                                          fontWeight: FontWeight.w800,
-                                          fontSize: 11,
-                                        ),
-                                      ),
-                                    ),
-                                  ],
-                                ),
-                              ),
-                            ),
-                          ],
-                        ),
-                      ),
-                    ),
-
-                  // ── Section: Explore by Intent ──
-                  SliverToBoxAdapter(
-                    child: Intent3DCardsSection(
-                      selectedIntent: _selectedIntent,
-                      onIntentSelected: (intent) {
-                        setState(() => _selectedIntent = intent);
-                      },
-                      onSeeAllTap: () {
-                        ExploreAllIntentsSheet.show(
-                          context,
-                          currentIntent: _selectedIntent,
-                          onSelectIntent: (intent) {
-                            setState(() => _selectedIntent = intent);
-                          },
-                        );
-                      },
-                    ),
-                  ),
-
-                  if ((_selectedIntent == 'Dating' ||
-                          _selectedIntent == 'Serious Relationship') &&
-                      _viewMode != 2)
-                    SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 6, 20, 0),
-                        child: GestureDetector(
-                          onTap: () {
-                            HapticFeedback.lightImpact();
-                            setState(() => _viewMode = 2);
-                          },
-                          child: Container(
-                            padding: const EdgeInsets.symmetric(
-                              horizontal: 14,
-                              vertical: 11,
-                            ),
-                            decoration: BoxDecoration(
-                              gradient: AppColors.sunsetCtaGradient,
-                              borderRadius: BorderRadius.circular(16),
-                            ),
-                            child: const Row(
-                              children: [
-                                Icon(
-                                  Icons.auto_awesome_rounded,
-                                  color: Colors.white,
-                                  size: 18,
-                                ),
-                                SizedBox(width: 10),
-                                Expanded(
-                                  child: Text(
-                                    'Try Daily Sparks — match 1-on-1 & invite to a circle',
-                                    style: TextStyle(
-                                      color: Colors.white,
-                                      fontSize: 12.5,
-                                      fontWeight: FontWeight.w800,
-                                    ),
-                                  ),
-                                ),
-                                Icon(
-                                  Icons.arrow_forward_rounded,
-                                  color: Colors.white,
-                                  size: 16,
-                                ),
-                              ],
-                            ),
-                          ),
-                        ),
-                      ),
-                    ),
-
-                  // ── Section: Mode Switcher (Circles | Sparks | Radar) ──
-                  SliverToBoxAdapter(
-                    child: Padding(
-                      padding: const EdgeInsets.fromLTRB(20, 20, 20, 8),
-                      child: Column(
-                        crossAxisAlignment: CrossAxisAlignment.start,
-                        children: [
-                          Row(
-                            mainAxisAlignment: MainAxisAlignment.spaceBetween,
-                            children: [
-                              Text(
-                                _viewMode == 2
-                                    ? 'Daily Sparks'
-                                    : (_viewMode == 1
-                                          ? 'Live Area Radar'
-                                          : 'All Experiences'),
-                                style: AppTypography.titleMedium.copyWith(
-                                  fontWeight: FontWeight.w800,
-                                  fontSize: 17,
-                                  color: primaryTextColor,
-                                ),
-                              ),
-                              Container(
-                                padding: const EdgeInsets.all(3),
-                                decoration: BoxDecoration(
-                                  color: isDark
-                                      ? AppColors.darkElevated
-                                      : AppColors.creamElevated,
-                                  borderRadius: BorderRadius.circular(18),
-                                ),
-                                child: Row(
-                                  mainAxisSize: MainAxisSize.min,
-                                  children: [
-                                    for (final mode in const [
-                                      (0, 'Circles', Icons.explore_rounded),
-                                      (2, 'Sparks', Icons.auto_awesome_rounded),
-                                      (1, 'Radar', Icons.radar_rounded),
-                                    ])
-                                      GestureDetector(
-                                        onTap: () {
-                                          HapticFeedback.selectionClick();
-                                          setState(() => _viewMode = mode.$1);
-                                        },
-                                        child: AnimatedContainer(
-                                          duration: const Duration(
-                                            milliseconds: 180,
-                                          ),
-                                          padding: const EdgeInsets.symmetric(
-                                            horizontal: 10,
-                                            vertical: 5,
-                                          ),
-                                          decoration: BoxDecoration(
-                                            gradient: _viewMode == mode.$1
-                                                ? (mode.$1 == 2
-                                                      ? AppColors
-                                                            .sunsetCtaGradient
-                                                      : AppColors
-                                                            .purpleGradient)
-                                                : null,
-                                            borderRadius: BorderRadius.circular(
-                                              15,
-                                            ),
-                                          ),
-                                          child: Row(
-                                            mainAxisSize: MainAxisSize.min,
-                                            children: [
-                                              Icon(
-                                                mode.$3,
-                                                size: 13,
-                                                color: _viewMode == mode.$1
-                                                    ? Colors.white
-                                                    : mutedTextColor,
-                                              ),
-                                              const SizedBox(width: 4),
-                                              Text(
-                                                mode.$2,
-                                                style: AppTypography.labelSmall
-                                                    .copyWith(
-                                                      color:
-                                                          _viewMode == mode.$1
-                                                          ? Colors.white
-                                                          : mutedTextColor,
-                                                      fontWeight:
-                                                          FontWeight.w700,
-                                                      fontSize: 11,
-                                                    ),
-                                              ),
-                                            ],
-                                          ),
-                                        ),
-                                      ),
-                                  ],
-                                ),
-                              ),
-                            ],
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-
-                  // Category Chips (Horizontal Scroll)
-                  if (_viewMode == 0)
-                    SliverToBoxAdapter(
-                      child: SizedBox(
-                        height: 38,
-                        child: ListView.separated(
-                          padding: const EdgeInsets.symmetric(horizontal: 20),
-                          scrollDirection: Axis.horizontal,
-                          physics: const ClampingScrollPhysics(),
-                          itemCount: categories.length + 1,
-                          separatorBuilder: (context, index) =>
-                              const SizedBox(width: 8),
-                          itemBuilder: (context, index) {
-                            if (index == 0) {
-                              return GestureDetector(
-                                onTap: () {
-                                  HapticFeedback.selectionClick();
-                                  setState(() => _onlyMyCity = !_onlyMyCity);
-                                },
-                                child: AnimatedContainer(
-                                  duration: const Duration(milliseconds: 180),
-                                  padding: const EdgeInsets.symmetric(
-                                    horizontal: 12,
-                                    vertical: 8,
-                                  ),
-                                  decoration: BoxDecoration(
-                                    gradient: _onlyMyCity
-                                        ? AppColors.sunsetCtaGradient
-                                        : null,
-                                    color: _onlyMyCity
-                                        ? null
-                                        : (isDark
-                                              ? AppColors.darkElevated
-                                              : AppColors.white),
-                                    borderRadius: BorderRadius.circular(20),
-                                    border: Border.all(
-                                      color: _onlyMyCity
-                                          ? Colors.transparent
-                                          : (isDark
-                                                ? AppColors.darkBorder
-                                                : AppColors.divider),
-                                      width: 0.9,
-                                    ),
-                                  ),
-                                  child: Row(
-                                    mainAxisSize: MainAxisSize.min,
-                                    children: [
-                                      Icon(
-                                        Icons.location_on_rounded,
-                                        size: 13,
-                                        color: _onlyMyCity
-                                            ? Colors.white
-                                            : const Color(0xFFF59E0B),
-                                      ),
-                                      const SizedBox(width: 4),
-                                      Text(
-                                        _onlyMyCity
-                                            ? '${userLoc.city} Only'
-                                            : 'All Cities',
-                                        style: AppTypography.labelSmall
-                                            .copyWith(
-                                              color: _onlyMyCity
-                                                  ? Colors.white
-                                                  : (isDark
-                                                        ? AppColors
-                                                              .darkTextPrimary
-                                                        : AppColors.deepPlum),
-                                              fontWeight: FontWeight.w700,
-                                              fontSize: 11.5,
-                                            ),
-                                      ),
-                                    ],
-                                  ),
-                                ),
-                              );
-                            }
-                            final cat = categories[index - 1];
-                            final isSelected = _selectedCategory == cat;
-
-                            return GestureDetector(
-                              onTap: () {
-                                HapticFeedback.selectionClick();
-                                setState(() => _selectedCategory = cat);
-                              },
-                              child: AnimatedContainer(
-                                duration: const Duration(milliseconds: 180),
-                                padding: const EdgeInsets.symmetric(
-                                  horizontal: 14,
-                                  vertical: 8,
-                                ),
-                                decoration: BoxDecoration(
-                                  gradient: isSelected
-                                      ? AppColors.purpleGradient
-                                      : null,
-                                  color: isSelected
-                                      ? null
-                                      : (isDark
-                                            ? AppColors.darkElevated
-                                            : AppColors.white),
-                                  borderRadius: BorderRadius.circular(20),
-                                  border: Border.all(
-                                    color: isSelected
-                                        ? Colors.transparent
-                                        : (isDark
-                                              ? AppColors.darkBorder
-                                              : AppColors.divider),
-                                    width: 0.9,
-                                  ),
-                                ),
-                                child: Text(
-                                  cat,
-                                  style: AppTypography.labelSmall.copyWith(
-                                    color: isSelected
-                                        ? Colors.white
-                                        : (isDark
-                                              ? AppColors.darkTextPrimary
-                                              : AppColors.deepPlum),
-                                    fontWeight: isSelected
-                                        ? FontWeight.w700
-                                        : FontWeight.w600,
-                                    fontSize: 11.5,
-                                  ),
-                                ),
-                              ),
-                            );
-                          },
-                        ),
-                      ),
-                    ),
-
-                  // ── Quick Interest Lobby (Viral Quorum) ──
-                  if (_viewMode == 0)
-                    SliverToBoxAdapter(
-                      child: InterestLobbySection(location: userLoc),
-                    ),
-
-                  // ── Experiences List, Live Radar, or Daily Sparks ──
                   if (_viewMode == 2)
                     const SliverToBoxAdapter(child: SparksView())
                   else if (_viewMode == 1)
                     SliverToBoxAdapter(
                       child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 12, 20, 20),
+                        padding: const EdgeInsets.fromLTRB(20, 8, 20, 20),
                         child: ActivityRadarMapCard(
                           location: userLoc,
                           onVenueSelected: (venue) {
@@ -1300,37 +729,444 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
                         ),
                       ),
                     )
-                  else if (filteredExperiences.isEmpty)
+                  else ...[
+                    // ── Quick City & Category Filter Strip ──
                     SliverToBoxAdapter(
-                      child: Padding(
-                        padding: const EdgeInsets.fromLTRB(20, 30, 20, 30),
-                        child: EmptyStateWidget(
-                          icon: Icons.explore_off_outlined,
-                          title: 'No experiences found yet.',
-                          message:
-                              'Try another category or clear filters to see more upcoming activities.',
-                          actionLabel: 'Clear Filters',
-                          onActionPressed: _clearFilters,
-                        ),
-                      ),
-                    )
-                  else
-                    SliverPadding(
-                      padding: const EdgeInsets.fromLTRB(20, 12, 20, 12),
-                      sliver: SliverList(
-                        delegate: SliverChildBuilderDelegate((context, index) {
-                          final exp = filteredExperiences[index];
-                          return ExperienceCard(
-                            experience: exp,
-                            onTap: () => ExperienceDetailSheet.show(
-                              context,
-                              experience: exp,
-                            ),
-                            onJoinTap: () => _openJoinFlow(exp),
-                          );
-                        }, childCount: filteredExperiences.length),
+                      child: _buildCategoryFilterStrip(
+                        categories: categories,
+                        userLoc: userLoc,
+                        isDark: isDark,
                       ),
                     ),
+
+                    // ── Active Filter Summary Bar (Instant Feedback) ──
+                    if (_hasActiveFilters)
+                      SliverToBoxAdapter(
+                        child: _buildActiveFilterBar(
+                          resultCount: filteredExperiences.length,
+                          cityLabel: userLoc.city,
+                          isDark: isDark,
+                          primaryTextColor: primaryTextColor,
+                          mutedTextColor: mutedTextColor,
+                        ),
+                      ),
+
+                    // ── Filtered Mode: show matching results immediately at top ──
+                    if (_hasActiveFilters) ...[
+                      if (_selectedIntent == 'Dating' ||
+                          _selectedIntent == 'Serious Relationship')
+                        SliverToBoxAdapter(
+                          child: _buildSparksCalloutBanner(),
+                        ),
+                      _buildExperiencesResultsSliver(filteredExperiences),
+                    ] else ...[
+                      // ── Browse Mode: curated sections + full feed ──
+                      if (heroExperiences.isNotEmpty)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.only(top: 8, bottom: 12),
+                            child: StackedTrendingCardsDeck(
+                              experiences: heroExperiences,
+                              onCardTap: (exp) {
+                                ExperienceDetailSheet.show(
+                                  context,
+                                  experience: exp,
+                                );
+                              },
+                              onJoinTap: (exp) => _openJoinFlow(exp),
+                            ),
+                          ),
+                        ),
+
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.only(bottom: 10),
+                          child: PopularCategoriesRow(
+                            selectedCategory: _selectedCategory,
+                            onCategorySelected: (cat) => _selectCategory(
+                              cat,
+                              scrollToResults: true,
+                            ),
+                            onSeeAllTap: () {
+                              ExploreAllCategoriesSheet.show(
+                                context,
+                                selectedCategory: _selectedCategory,
+                                onSelectCategory: (cat) => _selectCategory(
+                                  cat,
+                                  scrollToResults: true,
+                                ),
+                              );
+                            },
+                          ),
+                        ),
+                      ),
+
+                      ref
+                          .watch(newInYourAreaExperiencesProvider)
+                          .when(
+                            data: (newCircles) {
+                              if (newCircles.isEmpty) {
+                                return const SliverToBoxAdapter(
+                                  child: SizedBox.shrink(),
+                                );
+                              }
+                              return SliverToBoxAdapter(
+                                child: Padding(
+                                  padding: const EdgeInsets.only(bottom: 16),
+                                  child: Column(
+                                    crossAxisAlignment:
+                                        CrossAxisAlignment.start,
+                                    children: [
+                                      Padding(
+                                        padding: const EdgeInsets.symmetric(
+                                          horizontal: 20,
+                                        ),
+                                        child: Row(
+                                          mainAxisAlignment:
+                                              MainAxisAlignment.spaceBetween,
+                                          children: [
+                                            Row(
+                                              children: [
+                                                Container(
+                                                  padding:
+                                                      const EdgeInsets.symmetric(
+                                                        horizontal: 7,
+                                                        vertical: 3,
+                                                      ),
+                                                  decoration: BoxDecoration(
+                                                    color: const Color(
+                                                      0xFF10B981,
+                                                    ).withValues(alpha: 0.15),
+                                                    borderRadius:
+                                                        BorderRadius.circular(
+                                                          8,
+                                                        ),
+                                                  ),
+                                                  child: const Text(
+                                                    'NEW',
+                                                    style: TextStyle(
+                                                      color: Color(0xFF10B981),
+                                                      fontWeight:
+                                                          FontWeight.w900,
+                                                      fontSize: 10,
+                                                      letterSpacing: 0.5,
+                                                    ),
+                                                  ),
+                                                ),
+                                                const SizedBox(width: 8),
+                                                Text(
+                                                  'New in your area',
+                                                  style: AppTypography
+                                                      .titleMedium
+                                                      .copyWith(
+                                                        fontWeight:
+                                                            FontWeight.w800,
+                                                        fontSize: 16.5,
+                                                        color: primaryTextColor,
+                                                      ),
+                                                ),
+                                              ],
+                                            ),
+                                            GestureDetector(
+                                              onTap: _openLocationPicker,
+                                              child: Row(
+                                                mainAxisSize: MainAxisSize.min,
+                                                children: [
+                                                  Icon(
+                                                    Icons.location_on_rounded,
+                                                    size: 13,
+                                                    color: isDark
+                                                        ? AppColors.brightViolet
+                                                        : AppColors
+                                                              .primaryPurple,
+                                                  ),
+                                                  const SizedBox(width: 3),
+                                                  Text(
+                                                    userLoc.city.isNotEmpty
+                                                        ? userLoc.city
+                                                        : (user?.city
+                                                                      ?.isNotEmpty ==
+                                                                  true
+                                                              ? user!.city!
+                                                              : 'Nearby'),
+                                                    style: AppTypography
+                                                        .labelSmall
+                                                        .copyWith(
+                                                          color: isDark
+                                                              ? AppColors
+                                                                    .brightViolet
+                                                              : AppColors
+                                                                    .primaryPurple,
+                                                          fontWeight:
+                                                              FontWeight.w700,
+                                                          fontSize: 12,
+                                                        ),
+                                                  ),
+                                                ],
+                                              ),
+                                            ),
+                                          ],
+                                        ),
+                                      ),
+                                      const SizedBox(height: 10),
+                                      SizedBox(
+                                        height: 165,
+                                        child: ListView.separated(
+                                          scrollDirection: Axis.horizontal,
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 20,
+                                          ),
+                                          itemCount: newCircles.length,
+                                          separatorBuilder: (_, _) =>
+                                              const SizedBox(width: 14),
+                                          itemBuilder: (ctx, idx) {
+                                            final circle = newCircles[idx];
+                                            return _buildNewCircleCard(
+                                              circle,
+                                              isDark: isDark,
+                                              borderColor: isDark
+                                                  ? AppColors.darkBorder
+                                                  : const Color(0xFFEDE9FE),
+                                              primaryTextColor:
+                                                  primaryTextColor,
+                                              mutedTextColor: mutedTextColor,
+                                            );
+                                          },
+                                        ),
+                                      ),
+                                    ],
+                                  ),
+                                ),
+                              );
+                            },
+                            loading: () => const SliverToBoxAdapter(
+                              child: SizedBox.shrink(),
+                            ),
+                            error: (_, _) => const SliverToBoxAdapter(
+                              child: SizedBox.shrink(),
+                            ),
+                          ),
+
+                      if (featuredExp != null)
+                        SliverToBoxAdapter(
+                          child: Padding(
+                            padding: const EdgeInsets.fromLTRB(20, 4, 20, 16),
+                            child: Column(
+                              crossAxisAlignment: CrossAxisAlignment.start,
+                              children: [
+                                Row(
+                                  mainAxisAlignment:
+                                      MainAxisAlignment.spaceBetween,
+                                  children: [
+                                    Text(
+                                      'Upcoming Experiences',
+                                      style: AppTypography.titleMedium.copyWith(
+                                        fontWeight: FontWeight.w800,
+                                        fontSize: 16.5,
+                                        color: primaryTextColor,
+                                      ),
+                                    ),
+                                    GestureDetector(
+                                      onTap: () => context.go('/experiences'),
+                                      child: Text(
+                                        'See all →',
+                                        style: AppTypography.labelSmall
+                                            .copyWith(
+                                              color: isDark
+                                                  ? AppColors.brightViolet
+                                                  : AppColors.primaryPurple,
+                                              fontWeight: FontWeight.w700,
+                                              fontSize: 12,
+                                            ),
+                                      ),
+                                    ),
+                                  ],
+                                ),
+                                const SizedBox(height: 10),
+                                GestureDetector(
+                                  onTap: () {
+                                    ExperienceDetailSheet.show(
+                                      context,
+                                      experience: featuredExp,
+                                    );
+                                  },
+                                  child: Container(
+                                    padding: const EdgeInsets.all(12),
+                                    decoration: BoxDecoration(
+                                      color: isDark
+                                          ? AppColors.darkElevated
+                                          : Colors.white,
+                                      borderRadius: BorderRadius.circular(20),
+                                      border: Border.all(
+                                        color: isDark
+                                            ? AppColors.darkBorder
+                                            : const Color(0xFFEDE9FE),
+                                        width: 0.9,
+                                      ),
+                                      boxShadow: [
+                                        BoxShadow(
+                                          color: Colors.black.withValues(
+                                            alpha: isDark ? 0.25 : 0.035,
+                                          ),
+                                          blurRadius: 12,
+                                          offset: const Offset(0, 4),
+                                        ),
+                                      ],
+                                    ),
+                                    child: Row(
+                                      children: [
+                                        ClipRRect(
+                                          borderRadius: BorderRadius.circular(
+                                            14,
+                                          ),
+                                          child: SizedBox(
+                                            width: 66,
+                                            height: 66,
+                                            child: AppSmartImage(
+                                              imagePath:
+                                                  featuredExp.coverImageUrl,
+                                              categoryHint:
+                                                  '${featuredExp.title} ${featuredExp.categoryName}',
+                                              fit: BoxFit.cover,
+                                            ),
+                                          ),
+                                        ),
+                                        const SizedBox(width: 14),
+                                        Expanded(
+                                          child: Column(
+                                            crossAxisAlignment:
+                                                CrossAxisAlignment.start,
+                                            children: [
+                                              Text(
+                                                featuredExp.title,
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: AppTypography.titleSmall
+                                                    .copyWith(
+                                                      fontWeight:
+                                                          FontWeight.w800,
+                                                      fontSize: 14.5,
+                                                      color: primaryTextColor,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 3),
+                                              Text(
+                                                dateFormat.format(
+                                                  featuredExp.startsAt,
+                                                ),
+                                                style: AppTypography.bodySmall
+                                                    .copyWith(
+                                                      color: mutedTextColor,
+                                                      fontSize: 12,
+                                                      fontWeight:
+                                                          FontWeight.w500,
+                                                    ),
+                                              ),
+                                              const SizedBox(height: 2),
+                                              Text(
+                                                featuredExp.isOnline
+                                                    ? 'Online Experience'
+                                                    : (featuredExp
+                                                              .venueName
+                                                              .isNotEmpty
+                                                          ? featuredExp
+                                                                .venueName
+                                                          : featuredExp.city),
+                                                maxLines: 1,
+                                                overflow: TextOverflow.ellipsis,
+                                                style: AppTypography.bodySmall
+                                                    .copyWith(
+                                                      color: isDark
+                                                          ? AppColors
+                                                                .brightViolet
+                                                          : AppColors
+                                                                .primaryPurple,
+                                                      fontSize: 11.5,
+                                                      fontWeight:
+                                                          FontWeight.w600,
+                                                    ),
+                                              ),
+                                            ],
+                                          ),
+                                        ),
+                                        const SizedBox(width: 8),
+                                        Container(
+                                          padding: const EdgeInsets.symmetric(
+                                            horizontal: 10,
+                                            vertical: 5,
+                                          ),
+                                          decoration: BoxDecoration(
+                                            color:
+                                                (isDark
+                                                        ? AppColors.brightViolet
+                                                        : AppColors
+                                                              .primaryPurple)
+                                                    .withValues(alpha: 0.12),
+                                            borderRadius: BorderRadius.circular(
+                                              12,
+                                            ),
+                                          ),
+                                          child: Text(
+                                            '${featuredExp.currentParticipants} Joined',
+                                            style: TextStyle(
+                                              color: isDark
+                                                  ? AppColors.brightViolet
+                                                  : AppColors.primaryPurple,
+                                              fontWeight: FontWeight.w800,
+                                              fontSize: 11,
+                                            ),
+                                          ),
+                                        ),
+                                      ],
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+
+                      SliverToBoxAdapter(
+                        child: Intent3DCardsSection(
+                          selectedIntent: _selectedIntent,
+                          onIntentSelected: (intent) => _selectIntent(
+                            intent,
+                            scrollToResults: true,
+                          ),
+                          onSeeAllTap: () {
+                            ExploreAllIntentsSheet.show(
+                              context,
+                              currentIntent: _selectedIntent,
+                              onSelectIntent: (intent) => _selectIntent(
+                                intent,
+                                scrollToResults: true,
+                              ),
+                            );
+                          },
+                        ),
+                      ),
+
+                      SliverToBoxAdapter(
+                        child: InterestLobbySection(location: userLoc),
+                      ),
+
+                      SliverToBoxAdapter(
+                        child: Padding(
+                          padding: const EdgeInsets.fromLTRB(20, 14, 20, 2),
+                          child: Text(
+                            'All Experiences',
+                            style: AppTypography.titleMedium.copyWith(
+                              fontWeight: FontWeight.w800,
+                              fontSize: 17,
+                              color: primaryTextColor,
+                            ),
+                          ),
+                        ),
+                      ),
+
+                      _buildExperiencesResultsSliver(filteredExperiences),
+                    ],
+                  ],
                 ],
 
                 // ── 120dp bottom clearance for floating navbar ──
@@ -1339,6 +1175,404 @@ class _DiscoverScreenState extends ConsumerState<DiscoverScreen> {
             ),
           ),
         ),
+      ),
+    );
+  }
+
+  Widget _buildModeSwitcher({
+    required bool isDark,
+    required Color primaryTextColor,
+    required Color mutedTextColor,
+  }) {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 0, 20, 10),
+      child: Container(
+        padding: const EdgeInsets.all(4),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkElevated : AppColors.creamElevated,
+          borderRadius: BorderRadius.circular(20),
+          border: Border.all(
+            color: isDark ? AppColors.darkBorder : AppColors.divider,
+            width: 0.8,
+          ),
+        ),
+        child: Row(
+          children: [
+            for (final mode in const [
+              (0, 'Circles', Icons.explore_rounded),
+              (2, 'Sparks', Icons.auto_awesome_rounded),
+              (1, 'Radar', Icons.radar_rounded),
+            ])
+              Expanded(
+                child: GestureDetector(
+                  behavior: HitTestBehavior.opaque,
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    setState(() => _viewMode = mode.$1);
+                  },
+                  child: AnimatedContainer(
+                    duration: const Duration(milliseconds: 180),
+                    padding: const EdgeInsets.symmetric(vertical: 8),
+                    decoration: BoxDecoration(
+                      gradient: _viewMode == mode.$1
+                          ? (mode.$1 == 2
+                                ? AppColors.sunsetCtaGradient
+                                : AppColors.purpleGradient)
+                          : null,
+                      borderRadius: BorderRadius.circular(16),
+                    ),
+                    child: Row(
+                      mainAxisAlignment: MainAxisAlignment.center,
+                      mainAxisSize: MainAxisSize.min,
+                      children: [
+                        Icon(
+                          mode.$3,
+                          size: 15,
+                          color: _viewMode == mode.$1
+                              ? Colors.white
+                              : mutedTextColor,
+                        ),
+                        const SizedBox(width: 5),
+                        Text(
+                          mode.$2,
+                          style: AppTypography.labelSmall.copyWith(
+                            color: _viewMode == mode.$1
+                                ? Colors.white
+                                : primaryTextColor,
+                            fontWeight: _viewMode == mode.$1
+                                ? FontWeight.w800
+                                : FontWeight.w600,
+                            fontSize: 12,
+                          ),
+                        ),
+                      ],
+                    ),
+                  ),
+                ),
+              ),
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildCategoryFilterStrip({
+    required List<String> categories,
+    required dynamic userLoc,
+    required bool isDark,
+  }) {
+    final displayCategories = categories.contains(_selectedCategory)
+        ? categories
+        : ['All', _selectedCategory, ...categories.where((c) => c != 'All')];
+
+    return Padding(
+      padding: const EdgeInsets.only(bottom: 8),
+      child: SizedBox(
+        height: 38,
+        child: ListView.separated(
+          padding: const EdgeInsets.symmetric(horizontal: 20),
+          scrollDirection: Axis.horizontal,
+          physics: const ClampingScrollPhysics(),
+          itemCount: displayCategories.length + 1,
+          separatorBuilder: (context, index) => const SizedBox(width: 8),
+          itemBuilder: (context, index) {
+            if (index == 0) {
+              return GestureDetector(
+                onTap: () {
+                  HapticFeedback.selectionClick();
+                  setState(() => _onlyMyCity = !_onlyMyCity);
+                },
+                child: AnimatedContainer(
+                  duration: const Duration(milliseconds: 180),
+                  padding: const EdgeInsets.symmetric(
+                    horizontal: 12,
+                    vertical: 8,
+                  ),
+                  decoration: BoxDecoration(
+                    gradient: _onlyMyCity ? AppColors.sunsetCtaGradient : null,
+                    color: _onlyMyCity
+                        ? null
+                        : (isDark ? AppColors.darkElevated : AppColors.white),
+                    borderRadius: BorderRadius.circular(20),
+                    border: Border.all(
+                      color: _onlyMyCity
+                          ? Colors.transparent
+                          : (isDark ? AppColors.darkBorder : AppColors.divider),
+                      width: 0.9,
+                    ),
+                  ),
+                  child: Row(
+                    mainAxisSize: MainAxisSize.min,
+                    children: [
+                      Icon(
+                        Icons.location_on_rounded,
+                        size: 13,
+                        color: _onlyMyCity
+                            ? Colors.white
+                            : const Color(0xFFF59E0B),
+                      ),
+                      const SizedBox(width: 4),
+                      Text(
+                        _onlyMyCity ? '${userLoc.city} Only' : 'All Cities',
+                        style: AppTypography.labelSmall.copyWith(
+                          color: _onlyMyCity
+                              ? Colors.white
+                              : (isDark
+                                    ? AppColors.darkTextPrimary
+                                    : AppColors.deepPlum),
+                          fontWeight: FontWeight.w700,
+                          fontSize: 11.5,
+                        ),
+                      ),
+                    ],
+                  ),
+                ),
+              );
+            }
+            final cat = displayCategories[index - 1];
+            final isSelected = _selectedCategory == cat;
+
+            return GestureDetector(
+              onTap: () => _selectCategory(cat),
+              child: AnimatedContainer(
+                duration: const Duration(milliseconds: 180),
+                padding: const EdgeInsets.symmetric(
+                  horizontal: 14,
+                  vertical: 8,
+                ),
+                decoration: BoxDecoration(
+                  gradient: isSelected ? AppColors.purpleGradient : null,
+                  color: isSelected
+                      ? null
+                      : (isDark ? AppColors.darkElevated : AppColors.white),
+                  borderRadius: BorderRadius.circular(20),
+                  border: Border.all(
+                    color: isSelected
+                        ? Colors.transparent
+                        : (isDark ? AppColors.darkBorder : AppColors.divider),
+                    width: 0.9,
+                  ),
+                ),
+                child: Text(
+                  cat,
+                  style: AppTypography.labelSmall.copyWith(
+                    color: isSelected
+                        ? Colors.white
+                        : (isDark
+                              ? AppColors.darkTextPrimary
+                              : AppColors.deepPlum),
+                    fontWeight: isSelected ? FontWeight.w700 : FontWeight.w600,
+                    fontSize: 11.5,
+                  ),
+                ),
+              ),
+            );
+          },
+        ),
+      ),
+    );
+  }
+
+  Widget _buildActiveFilterBar({
+    required int resultCount,
+    required String cityLabel,
+    required bool isDark,
+    required Color primaryTextColor,
+    required Color mutedTextColor,
+  }) {
+    final activeChips = <(String label, VoidCallback onClear)>[
+      if (_selectedCategory != 'All')
+        (
+          _selectedCategory,
+          () => setState(() => _selectedCategory = 'All'),
+        ),
+      if (_selectedIntent != null)
+        (
+          _selectedIntent!,
+          () => setState(() => _selectedIntent = null),
+        ),
+      if (_onlyMyCity)
+        (
+          '$cityLabel Only',
+          () => setState(() => _onlyMyCity = false),
+        ),
+      if (_searchQuery.trim().isNotEmpty)
+        (
+          '"${_searchQuery.trim()}"',
+          () {
+            _searchController.clear();
+            setState(() => _searchQuery = '');
+          },
+        ),
+    ];
+
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 4, 20, 6),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: isDark ? AppColors.darkElevated : Colors.white,
+          borderRadius: BorderRadius.circular(16),
+          border: Border.all(
+            color: (isDark ? AppColors.brightViolet : AppColors.primaryPurple)
+                .withValues(alpha: 0.25),
+          ),
+        ),
+        child: Column(
+          crossAxisAlignment: CrossAxisAlignment.start,
+          children: [
+            Row(
+              mainAxisAlignment: MainAxisAlignment.spaceBetween,
+              children: [
+                Text(
+                  '$resultCount ${resultCount == 1 ? 'experience' : 'experiences'} found',
+                  style: AppTypography.labelMedium.copyWith(
+                    color: primaryTextColor,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+                GestureDetector(
+                  onTap: () {
+                    HapticFeedback.selectionClick();
+                    _clearFilters();
+                  },
+                  child: Text(
+                    'Clear all',
+                    style: AppTypography.labelSmall.copyWith(
+                      color: isDark
+                          ? AppColors.brightViolet
+                          : AppColors.primaryPurple,
+                      fontWeight: FontWeight.w800,
+                    ),
+                  ),
+                ),
+              ],
+            ),
+            if (activeChips.isNotEmpty) ...[
+              const SizedBox(height: 8),
+              Wrap(
+                spacing: 6,
+                runSpacing: 6,
+                children: [
+                  for (final chip in activeChips)
+                    GestureDetector(
+                      onTap: () {
+                        HapticFeedback.selectionClick();
+                        chip.$2();
+                      },
+                      child: Container(
+                        padding: const EdgeInsets.symmetric(
+                          horizontal: 10,
+                          vertical: 5,
+                        ),
+                        decoration: BoxDecoration(
+                          color:
+                              (isDark
+                                      ? AppColors.brightViolet
+                                      : AppColors.primaryPurple)
+                                  .withValues(alpha: 0.14),
+                          borderRadius: BorderRadius.circular(14),
+                        ),
+                        child: Row(
+                          mainAxisSize: MainAxisSize.min,
+                          children: [
+                            Text(
+                              chip.$1,
+                              style: AppTypography.labelSmall.copyWith(
+                                color: isDark
+                                    ? AppColors.brightViolet
+                                    : AppColors.primaryPurple,
+                                fontWeight: FontWeight.w700,
+                                fontSize: 11,
+                              ),
+                            ),
+                            const SizedBox(width: 4),
+                            Icon(
+                              Icons.close_rounded,
+                              size: 13,
+                              color: isDark
+                                  ? AppColors.brightViolet
+                                  : AppColors.primaryPurple,
+                            ),
+                          ],
+                        ),
+                      ),
+                    ),
+                ],
+              ),
+            ],
+          ],
+        ),
+      ),
+    );
+  }
+
+  Widget _buildSparksCalloutBanner() {
+    return Padding(
+      padding: const EdgeInsets.fromLTRB(20, 6, 20, 4),
+      child: GestureDetector(
+        onTap: () {
+          HapticFeedback.lightImpact();
+          setState(() => _viewMode = 2);
+        },
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 11),
+          decoration: BoxDecoration(
+            gradient: AppColors.sunsetCtaGradient,
+            borderRadius: BorderRadius.circular(16),
+          ),
+          child: const Row(
+            children: [
+              Icon(Icons.auto_awesome_rounded, color: Colors.white, size: 18),
+              SizedBox(width: 10),
+              Expanded(
+                child: Text(
+                  'Try Daily Sparks — match 1-on-1 & invite to a circle',
+                  style: TextStyle(
+                    color: Colors.white,
+                    fontSize: 12.5,
+                    fontWeight: FontWeight.w800,
+                  ),
+                ),
+              ),
+              Icon(Icons.arrow_forward_rounded, color: Colors.white, size: 16),
+            ],
+          ),
+        ),
+      ),
+    );
+  }
+
+  Widget _buildExperiencesResultsSliver(
+    List<ExperienceModel> filteredExperiences,
+  ) {
+    if (filteredExperiences.isEmpty) {
+      return SliverToBoxAdapter(
+        child: Padding(
+          padding: const EdgeInsets.fromLTRB(20, 24, 20, 30),
+          child: EmptyStateWidget(
+            icon: Icons.explore_off_outlined,
+            title: 'No experiences found yet.',
+            message:
+                'Try another category or clear filters to see more upcoming activities.',
+            actionLabel: 'Clear Filters',
+            onActionPressed: _clearFilters,
+          ),
+        ),
+      );
+    }
+
+    return SliverPadding(
+      padding: const EdgeInsets.fromLTRB(20, 10, 20, 12),
+      sliver: SliverList(
+        delegate: SliverChildBuilderDelegate((context, index) {
+          final exp = filteredExperiences[index];
+          return ExperienceCard(
+            experience: exp,
+            onTap: () => ExperienceDetailSheet.show(context, experience: exp),
+            onJoinTap: () => _openJoinFlow(exp),
+          );
+        }, childCount: filteredExperiences.length),
       ),
     );
   }

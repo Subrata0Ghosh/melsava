@@ -1,8 +1,28 @@
 import 'dart:convert';
 import 'package:flutter/foundation.dart';
+import 'package:flutter/services.dart';
 import 'package:geolocator/geolocator.dart';
 import 'package:http/http.dart' as http;
 import 'package:shared_preferences/shared_preferences.dart';
+
+/// Outcome of a live GPS location lookup request.
+enum GpsLocationStatus {
+  success,
+  serviceDisabled,
+  permissionDenied,
+  permissionDeniedForever,
+  failed,
+}
+
+/// Structured result for a live GPS location attempt.
+class GpsLocationResult {
+  final GpsLocationStatus status;
+  final WorldLocation? location;
+
+  const GpsLocationResult({required this.status, this.location});
+
+  bool get isSuccess => status == GpsLocationStatus.success && location != null;
+}
 
 /// Represents a city, district, or neighborhood anywhere in the world.
 class WorldLocation {
@@ -104,6 +124,9 @@ class MeetupVenue {
 class WorldwideLocationService {
   static final WorldwideLocationService instance = WorldwideLocationService();
   static const String _savedLocationKey = 'melsava_selected_world_location';
+  static const MethodChannel _locationSettingsChannel = MethodChannel(
+    'com.technorchid.melsava/location_settings',
+  );
 
   final http.Client _client;
 
@@ -234,38 +257,113 @@ class WorldwideLocationService {
     ),
   ];
 
-  /// Request user GPS permission and fetch actual device coordinates & location
-  Future<WorldLocation?> getCurrentGpsLocation() async {
-    try {
-      bool serviceEnabled = await Geolocator.isLocationServiceEnabled();
-      if (!serviceEnabled) {
-        return null;
-      }
+  /// Prompts the user directly inside the app on Android (via Google Play Services
+  /// location settings dialog) to turn on device location when it is off.
+  Future<bool> ensureLocationServiceEnabled() async {
+    final alreadyEnabled = await Geolocator.isLocationServiceEnabled();
+    if (alreadyEnabled) {
+      return true;
+    }
 
+    if (!kIsWeb && defaultTargetPlatform == TargetPlatform.android) {
+      try {
+        final result = await _locationSettingsChannel.invokeMethod<String>(
+          'requestLocationService',
+        );
+        if (result == 'enabled') {
+          return true;
+        }
+        if (result == 'declined') {
+          return false;
+        }
+      } catch (e) {
+        debugPrint('Native location settings prompt error: $e');
+      }
+    }
+
+    return await Geolocator.isLocationServiceEnabled();
+  }
+
+  /// Request user GPS permission, prompt to turn on location if disabled,
+  /// and fetch actual device coordinates & location with a status code.
+  Future<GpsLocationResult> getCurrentGpsLocationWithStatus() async {
+    try {
       LocationPermission permission = await Geolocator.checkPermission();
       if (permission == LocationPermission.denied) {
         permission = await Geolocator.requestPermission();
         if (permission == LocationPermission.denied) {
-          return null;
+          return const GpsLocationResult(
+            status: GpsLocationStatus.permissionDenied,
+          );
         }
       }
 
       if (permission == LocationPermission.deniedForever) {
-        return null;
+        return const GpsLocationResult(
+          status: GpsLocationStatus.permissionDeniedForever,
+        );
       }
 
-      final position = await Geolocator.getCurrentPosition(
-        locationSettings: const LocationSettings(
-          accuracy: LocationAccuracy.high,
-          timeLimit: Duration(seconds: 8),
-        ),
-      );
+      final serviceEnabled = await ensureLocationServiceEnabled();
+      if (!serviceEnabled) {
+        return const GpsLocationResult(
+          status: GpsLocationStatus.serviceDisabled,
+        );
+      }
 
-      return await reverseGeocode(position.latitude, position.longitude);
+      Position? position;
+      try {
+        position = await Geolocator.getCurrentPosition(
+          locationSettings: const LocationSettings(
+            accuracy: LocationAccuracy.high,
+            timeLimit: Duration(seconds: 10),
+          ),
+        );
+      } on LocationServiceDisabledException {
+        return const GpsLocationResult(
+          status: GpsLocationStatus.serviceDisabled,
+        );
+      } catch (e) {
+        debugPrint('High-accuracy GPS error, falling back: $e');
+        try {
+          position = await Geolocator.getCurrentPosition(
+            locationSettings: const LocationSettings(
+              accuracy: LocationAccuracy.medium,
+              timeLimit: Duration(seconds: 6),
+            ),
+          );
+        } on LocationServiceDisabledException {
+          return const GpsLocationResult(
+            status: GpsLocationStatus.serviceDisabled,
+          );
+        } catch (_) {
+          position = await Geolocator.getLastKnownPosition();
+        }
+      }
+
+      if (position == null) {
+        return const GpsLocationResult(status: GpsLocationStatus.failed);
+      }
+
+      final loc = await reverseGeocode(position.latitude, position.longitude);
+      return GpsLocationResult(
+        status: GpsLocationStatus.success,
+        location: loc,
+      );
+    } on LocationServiceDisabledException {
+      return const GpsLocationResult(
+        status: GpsLocationStatus.serviceDisabled,
+      );
     } catch (e) {
       debugPrint('Device GPS location error: $e');
-      return null;
+      return const GpsLocationResult(status: GpsLocationStatus.failed);
     }
+  }
+
+  /// Request user GPS permission and fetch actual device coordinates & location
+  Future<WorldLocation?> getCurrentGpsLocation() async {
+    final result = await getCurrentGpsLocationWithStatus();
+    return result.location;
   }
 
   /// Reverse geocode GPS coordinates to city, district, and country

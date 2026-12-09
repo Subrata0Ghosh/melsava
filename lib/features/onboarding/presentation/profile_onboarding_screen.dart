@@ -9,7 +9,9 @@ import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/services/location_providers.dart';
+import '../../../core/services/worldwide_location_service.dart';
 import '../../../core/utils/auth_validators.dart';
+import '../../../core/utils/location_feedback.dart';
 import '../../../shared/widgets/app_smart_image.dart';
 import '../../../shared/widgets/botanical_leaf_decoration.dart';
 import '../../../shared/widgets/custom_text_field.dart';
@@ -72,6 +74,7 @@ class _ProfileOnboardingScreenState
 
   // Submission state
   bool _isSubmitting = false;
+  bool _isDetectingGps = false;
   String? _stepError;
 
   static const List<String> _availabilityOptions = [
@@ -133,6 +136,38 @@ class _ProfileOnboardingScreenState
     _cityController.dispose();
     _bioController.dispose();
     super.dispose();
+  }
+
+  Future<void> _detectCityWithGps() async {
+    if (_isDetectingGps) return;
+    HapticFeedback.lightImpact();
+    setState(() {
+      _isDetectingGps = true;
+      _stepError = null;
+    });
+
+    final res = await WorldwideLocationService.instance
+        .getCurrentGpsLocationWithStatus();
+    if (!mounted) return;
+    setState(() => _isDetectingGps = false);
+
+    final loc = res.location;
+    if (res.isSuccess && loc != null) {
+      await ref.read(userLocationProvider.notifier).setLocation(loc);
+      if (!mounted) return;
+      setState(() {
+        _cityController.text = loc.city;
+      });
+      ScaffoldMessenger.of(context).showSnackBar(
+        SnackBar(
+          behavior: SnackBarBehavior.floating,
+          content: Text('📍 Location detected: ${loc.displayName}'),
+          duration: const Duration(seconds: 2),
+        ),
+      );
+    } else {
+      showGpsLocationIssueSnackBar(context, res.status);
+    }
   }
 
   Future<void> _pickAndUploadPhoto(ImageSource source) async {
@@ -873,32 +908,62 @@ class _ProfileOnboardingScreenState
         ),
         const SizedBox(height: 10),
 
-        Align(
-          alignment: Alignment.centerLeft,
-          child: TextButton.icon(
-            onPressed: () async {
-              await LocationVenuePickerSheet.show(context);
-              if (!mounted) return;
-              final loc = ref.read(userLocationProvider);
-              if (loc.city.isNotEmpty) {
-                setState(() {
-                  _cityController.text = loc.city;
-                });
-              }
-            },
-            icon: Icon(
-              Icons.public_rounded,
-              size: 18,
-              color: isDark ? AppColors.luminousMauve : AppColors.mauve,
-            ),
-            label: Text(
-              'Search worldwide city or use GPS',
-              style: AppTypography.labelMedium.copyWith(
-                color: isDark ? AppColors.luminousMauve : AppColors.mauve,
-                fontWeight: FontWeight.w700,
+        Wrap(
+          spacing: 8,
+          runSpacing: 4,
+          crossAxisAlignment: WrapCrossAlignment.center,
+          children: [
+            TextButton.icon(
+              onPressed: _isDetectingGps ? null : _detectCityWithGps,
+              icon: _isDetectingGps
+                  ? SizedBox(
+                      width: 14,
+                      height: 14,
+                      child: CircularProgressIndicator(
+                        strokeWidth: 2,
+                        color: isDark
+                            ? AppColors.luminousMauve
+                            : AppColors.mauve,
+                      ),
+                    )
+                  : Icon(
+                      Icons.my_location_rounded,
+                      size: 17,
+                      color: isDark ? AppColors.luminousMauve : AppColors.mauve,
+                    ),
+              label: Text(
+                _isDetectingGps ? 'Detecting...' : 'Use GPS',
+                style: AppTypography.labelMedium.copyWith(
+                  color: isDark ? AppColors.luminousMauve : AppColors.mauve,
+                  fontWeight: FontWeight.w700,
+                ),
               ),
             ),
-          ),
+            TextButton.icon(
+              onPressed: () async {
+                await LocationVenuePickerSheet.show(context);
+                if (!mounted) return;
+                final loc = ref.read(userLocationProvider);
+                if (loc.city.isNotEmpty) {
+                  setState(() {
+                    _cityController.text = loc.city;
+                  });
+                }
+              },
+              icon: Icon(
+                Icons.public_rounded,
+                size: 18,
+                color: isDark ? AppColors.luminousMauve : AppColors.mauve,
+              ),
+              label: Text(
+                'Search worldwide city',
+                style: AppTypography.labelMedium.copyWith(
+                  color: isDark ? AppColors.luminousMauve : AppColors.mauve,
+                  fontWeight: FontWeight.w700,
+                ),
+              ),
+            ),
+          ],
         ),
 
         const SizedBox(height: 16),

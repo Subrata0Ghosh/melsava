@@ -240,14 +240,18 @@ class _ExperienceCardState extends ConsumerState<ExperienceCard>
                                           : AppColors.primaryPurple,
                                     ),
                                     const SizedBox(width: 6),
-                                    Text(
-                                      'Balanced 50/50 · ${exp.womenJoined}W · ${exp.menJoined}M joined',
-                                      style: AppTypography.labelSmall.copyWith(
-                                        fontSize: 11,
-                                        fontWeight: FontWeight.w700,
-                                        color: isDark
-                                            ? AppColors.darkTextPrimary
-                                            : AppColors.deepPlum,
+                                    Flexible(
+                                      child: Text(
+                                        'Balanced 50/50 · ${exp.womenJoined}W · ${exp.menJoined}M joined',
+                                        maxLines: 1,
+                                        overflow: TextOverflow.ellipsis,
+                                        style: AppTypography.labelSmall.copyWith(
+                                          fontSize: 11,
+                                          fontWeight: FontWeight.w700,
+                                          color: isDark
+                                              ? AppColors.darkTextPrimary
+                                              : AppColors.deepPlum,
+                                        ),
                                       ),
                                     ),
                                   ],
@@ -279,14 +283,18 @@ class _ExperienceCardState extends ConsumerState<ExperienceCard>
                                         ),
                                       ),
                                       const SizedBox(width: 5),
-                                      Text(
-                                        exp.hasUnlimitedCapacity
-                                            ? '${exp.currentParticipants} joined'
-                                            : '${exp.currentParticipants}/${exp.maxParticipants} joined',
-                                        style: AppTypography.bodySmall.copyWith(
-                                          color: mutedTextColor,
-                                          fontWeight: FontWeight.w600,
-                                          fontSize: 12,
+                                      Flexible(
+                                        child: Text(
+                                          exp.hasUnlimitedCapacity
+                                              ? '${exp.currentParticipants} joined'
+                                              : '${exp.currentParticipants}/${exp.maxParticipants} joined',
+                                          maxLines: 1,
+                                          overflow: TextOverflow.ellipsis,
+                                          style: AppTypography.bodySmall.copyWith(
+                                            color: mutedTextColor,
+                                            fontWeight: FontWeight.w600,
+                                            fontSize: 12,
+                                          ),
                                         ),
                                       ),
                                     ],
@@ -398,243 +406,256 @@ class _ExperienceCardState extends ConsumerState<ExperienceCard>
             ),
           ),
 
-          // ── Category Chip & Trending Badge (Top Left) ──────────────────────
+          // ── Top Overlay Badges (Left-wrapped chips + Right status & bookmark) ──
           Positioned(
-            top: 14,
-            left: 14,
+            top: 12,
+            left: 12,
+            right: 12,
             child: Row(
-              mainAxisSize: MainAxisSize.min,
+              crossAxisAlignment: CrossAxisAlignment.start,
               children: [
-                ClipRRect(
-                  borderRadius: BorderRadius.circular(14),
-                  child: BackdropFilter(
-                    filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                    child: Container(
+                Expanded(
+                  child: Wrap(
+                    spacing: 6,
+                    runSpacing: 6,
+                    crossAxisAlignment: WrapCrossAlignment.center,
+                    children: [
+                      ClipRRect(
+                        borderRadius: BorderRadius.circular(14),
+                        child: BackdropFilter(
+                          filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                          child: Container(
+                            padding: const EdgeInsets.symmetric(
+                              horizontal: 10,
+                              vertical: 6,
+                            ),
+                            decoration: BoxDecoration(
+                              color:
+                                  (isDark
+                                          ? const Color(0xFF151022)
+                                          : Colors.white)
+                                      .withValues(alpha: 0.85),
+                              borderRadius: BorderRadius.circular(14),
+                              border: Border.all(
+                                color: Colors.white.withValues(alpha: 0.3),
+                                width: 0.8,
+                              ),
+                              boxShadow: [
+                                BoxShadow(
+                                  color: Colors.black.withValues(alpha: 0.15),
+                                  blurRadius: 8,
+                                ),
+                              ],
+                            ),
+                            child: Row(
+                              mainAxisSize: MainAxisSize.min,
+                              children: [
+                                Text(
+                                  exp.categoryIcon,
+                                  style: const TextStyle(fontSize: 12),
+                                ),
+                                const SizedBox(width: 5),
+                                Flexible(
+                                  child: Text(
+                                    exp.categoryName,
+                                    maxLines: 1,
+                                    overflow: TextOverflow.ellipsis,
+                                    style: AppTypography.labelSmall.copyWith(
+                                      color: isDark
+                                          ? AppColors.darkTextPrimary
+                                          : AppColors.deepPlum,
+                                      fontWeight: FontWeight.w800,
+                                      fontSize: 11,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                          ),
+                        ),
+                      ),
+                      if (exp.isBoostedActive)
+                        Container(
+                          padding: const EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4.5,
+                          ),
+                          decoration: BoxDecoration(
+                            gradient: const LinearGradient(
+                              colors: [Color(0xFFF59E0B), Color(0xFFEA580C)],
+                            ),
+                            borderRadius: BorderRadius.circular(14),
+                            border: Border.all(
+                              color: Colors.white.withValues(alpha: 0.35),
+                              width: 0.8,
+                            ),
+                          ),
+                          child: const Row(
+                            mainAxisSize: MainAxisSize.min,
+                            children: [
+                              Icon(
+                                Icons.bolt_rounded,
+                                size: 12,
+                                color: Colors.white,
+                              ),
+                              SizedBox(width: 2),
+                              Text(
+                                'Boosted',
+                                style: TextStyle(
+                                  color: Colors.white,
+                                  fontSize: 10.5,
+                                  fontWeight: FontWeight.w800,
+                                ),
+                              ),
+                            ],
+                          ),
+                        ),
+                      if (exp.currentParticipants >= 8)
+                        const TrendingBadge(
+                          fontSize: 10.5,
+                          padding: EdgeInsets.symmetric(
+                            horizontal: 8,
+                            vertical: 4.5,
+                          ),
+                        ),
+                      if (widget.isHostFollowed)
+                        ClipRRect(
+                          borderRadius: BorderRadius.circular(14),
+                          child: BackdropFilter(
+                            filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
+                            child: Container(
+                              padding: const EdgeInsets.symmetric(
+                                horizontal: 8,
+                                vertical: 4.5,
+                              ),
+                              decoration: BoxDecoration(
+                                color:
+                                    (isDark
+                                            ? AppColors.softCoral
+                                            : AppColors.primaryPurple)
+                                        .withValues(alpha: 0.9),
+                                borderRadius: BorderRadius.circular(14),
+                                border: Border.all(
+                                  color: Colors.white.withValues(alpha: 0.35),
+                                  width: 0.8,
+                                ),
+                              ),
+                              child: const Row(
+                                mainAxisSize: MainAxisSize.min,
+                                children: [
+                                  Icon(
+                                    Icons.star_rounded,
+                                    size: 12,
+                                    color: Colors.amber,
+                                  ),
+                                  SizedBox(width: 3),
+                                  Flexible(
+                                    child: Text(
+                                      'Followed Host',
+                                      maxLines: 1,
+                                      overflow: TextOverflow.ellipsis,
+                                      style: TextStyle(
+                                        color: Colors.white,
+                                        fontWeight: FontWeight.w700,
+                                        fontSize: 10.5,
+                                      ),
+                                    ),
+                                  ),
+                                ],
+                              ),
+                            ),
+                          ),
+                        ),
+                    ],
+                  ),
+                ),
+                const SizedBox(width: 8),
+                Row(
+                  mainAxisSize: MainAxisSize.min,
+                  children: [
+                    Container(
                       padding: const EdgeInsets.symmetric(
                         horizontal: 10,
                         vertical: 6,
                       ),
                       decoration: BoxDecoration(
-                        color: (isDark ? const Color(0xFF151022) : Colors.white)
-                            .withValues(alpha: 0.85),
-                        borderRadius: BorderRadius.circular(14),
-                        border: Border.all(
-                          color: Colors.white.withValues(alpha: 0.3),
-                          width: 0.8,
-                        ),
+                        gradient: exp.hasJoined
+                            ? AppColors.purpleGradient
+                            : (isFull
+                                  ? null
+                                  : const LinearGradient(
+                                      colors: [
+                                        Color(0xFFFF7A60),
+                                        Color(0xFFFF5252),
+                                      ],
+                                    )),
+                        color: (!exp.hasJoined && isFull)
+                            ? AppColors.mutedText
+                            : null,
+                        borderRadius: BorderRadius.circular(12),
                         boxShadow: [
                           BoxShadow(
-                            color: Colors.black.withValues(alpha: 0.15),
+                            color: Colors.black.withValues(alpha: 0.22),
                             blurRadius: 8,
+                            offset: const Offset(0, 2),
                           ),
                         ],
                       ),
-                      child: Row(
-                        mainAxisSize: MainAxisSize.min,
-                        children: [
-                          Text(
-                            exp.categoryIcon,
-                            style: const TextStyle(fontSize: 12),
-                          ),
-                          const SizedBox(width: 5),
-                          Text(
-                            exp.categoryName,
-                            style: AppTypography.labelSmall.copyWith(
-                              color: isDark
-                                  ? AppColors.darkTextPrimary
-                                  : AppColors.deepPlum,
-                              fontWeight: FontWeight.w800,
-                              fontSize: 11,
-                            ),
-                          ),
-                        ],
-                      ),
-                    ),
-                  ),
-                ),
-                if (exp.isBoostedActive) ...[
-                  const SizedBox(width: 7),
-                  Container(
-                    padding: const EdgeInsets.symmetric(
-                      horizontal: 8,
-                      vertical: 4.5,
-                    ),
-                    decoration: BoxDecoration(
-                      gradient: const LinearGradient(
-                        colors: [Color(0xFFF59E0B), Color(0xFFEA580C)],
-                      ),
-                      borderRadius: BorderRadius.circular(14),
-                      border: Border.all(
-                        color: Colors.white.withValues(alpha: 0.35),
-                        width: 0.8,
-                      ),
-                    ),
-                    child: const Row(
-                      mainAxisSize: MainAxisSize.min,
-                      children: [
-                        Icon(
-                          Icons.bolt_rounded,
-                          size: 12,
+                      child: Text(
+                        exp.hasJoined
+                            ? '✓ Joined'
+                            : (isFull ? 'Full' : '$spotsLeft spots left'),
+                        style: AppTypography.labelSmall.copyWith(
                           color: Colors.white,
+                          fontWeight: FontWeight.w800,
+                          fontSize: 11,
                         ),
-                        SizedBox(width: 2),
-                        Text(
-                          'Boosted',
-                          style: TextStyle(
-                            color: Colors.white,
-                            fontSize: 10.5,
-                            fontWeight: FontWeight.w800,
-                          ),
-                        ),
-                      ],
+                      ),
                     ),
-                  ),
-                ],
-                if (exp.currentParticipants >= 8) ...[
-                  const SizedBox(width: 7),
-                  const TrendingBadge(
-                    fontSize: 10.5,
-                    padding: EdgeInsets.symmetric(horizontal: 8, vertical: 4.5),
-                  ),
-                ],
-                if (widget.isHostFollowed) ...[
-                  const SizedBox(width: 7),
-                  ClipRRect(
-                    borderRadius: BorderRadius.circular(14),
-                    child: BackdropFilter(
-                      filter: ImageFilter.blur(sigmaX: 12, sigmaY: 12),
-                      child: Container(
-                        padding: const EdgeInsets.symmetric(
-                          horizontal: 8,
-                          vertical: 4.5,
-                        ),
-                        decoration: BoxDecoration(
-                          color:
-                              (isDark
-                                      ? AppColors.softCoral
-                                      : AppColors.primaryPurple)
-                                  .withValues(alpha: 0.9),
-                          borderRadius: BorderRadius.circular(14),
-                          border: Border.all(
-                            color: Colors.white.withValues(alpha: 0.35),
-                            width: 0.8,
-                          ),
-                        ),
-                        child: Row(
-                          mainAxisSize: MainAxisSize.min,
-                          children: const [
-                            Icon(
-                              Icons.star_rounded,
-                              size: 12,
-                              color: Colors.amber,
-                            ),
-                            SizedBox(width: 3),
-                            Text(
-                              'Followed Host',
-                              style: TextStyle(
-                                color: Colors.white,
-                                fontWeight: FontWeight.w700,
-                                fontSize: 10.5,
+                    const SizedBox(width: 6),
+                    Consumer(
+                      builder: (context, ref, _) {
+                        final isBookmarked = ref
+                            .watch(bookmarksProvider)
+                            .contains(exp.id);
+                        return GestureDetector(
+                          onTap: () {
+                            HapticFeedback.selectionClick();
+                            ref
+                                .read(bookmarksProvider.notifier)
+                                .toggleBookmark(exp.id);
+                          },
+                          child: ClipRRect(
+                            borderRadius: BorderRadius.circular(12),
+                            child: BackdropFilter(
+                              filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
+                              child: Container(
+                                width: 32,
+                                height: 32,
+                                decoration: BoxDecoration(
+                                  color: Colors.black.withValues(alpha: 0.35),
+                                  borderRadius: BorderRadius.circular(12),
+                                  border: Border.all(
+                                    color: Colors.white.withValues(alpha: 0.25),
+                                    width: 0.8,
+                                  ),
+                                ),
+                                child: Icon(
+                                  isBookmarked
+                                      ? Icons.bookmark_rounded
+                                      : Icons.bookmark_outline_rounded,
+                                  color: isBookmarked
+                                      ? const Color(0xFFFFB300)
+                                      : Colors.white,
+                                  size: 17,
+                                ),
                               ),
                             ),
-                          ],
-                        ),
-                      ),
-                    ),
-                  ),
-                ],
-              ],
-            ),
-          ),
-
-          // ── Spots Left Badge & Bookmark Icon (Top Right) ────────────────────
-          Positioned(
-            top: 14,
-            right: 14,
-            child: Row(
-              mainAxisSize: MainAxisSize.min,
-              children: [
-                Container(
-                  padding: const EdgeInsets.symmetric(
-                    horizontal: 10,
-                    vertical: 6,
-                  ),
-                  decoration: BoxDecoration(
-                    gradient: exp.hasJoined
-                        ? AppColors.purpleGradient
-                        : (isFull
-                              ? null
-                              : const LinearGradient(
-                                  colors: [
-                                    Color(0xFFFF7A60),
-                                    Color(0xFFFF5252),
-                                  ],
-                                )),
-                    color: (!exp.hasJoined && isFull)
-                        ? AppColors.mutedText
-                        : null,
-                    borderRadius: BorderRadius.circular(12),
-                    boxShadow: [
-                      BoxShadow(
-                        color: Colors.black.withValues(alpha: 0.22),
-                        blurRadius: 8,
-                        offset: const Offset(0, 2),
-                      ),
-                    ],
-                  ),
-                  child: Text(
-                    exp.hasJoined
-                        ? '✓ Joined'
-                        : (isFull ? 'Full' : '$spotsLeft spots left'),
-                    style: AppTypography.labelSmall.copyWith(
-                      color: Colors.white,
-                      fontWeight: FontWeight.w800,
-                      fontSize: 11,
-                    ),
-                  ),
-                ),
-                const SizedBox(width: 7),
-                Consumer(
-                  builder: (context, ref, _) {
-                    final isBookmarked = ref
-                        .watch(bookmarksProvider)
-                        .contains(exp.id);
-                    return GestureDetector(
-                      onTap: () {
-                        HapticFeedback.selectionClick();
-                        ref
-                            .read(bookmarksProvider.notifier)
-                            .toggleBookmark(exp.id);
+                          ),
+                        );
                       },
-                      child: ClipRRect(
-                        borderRadius: BorderRadius.circular(12),
-                        child: BackdropFilter(
-                          filter: ImageFilter.blur(sigmaX: 10, sigmaY: 10),
-                          child: Container(
-                            width: 32,
-                            height: 32,
-                            decoration: BoxDecoration(
-                              color: Colors.black.withValues(alpha: 0.35),
-                              borderRadius: BorderRadius.circular(12),
-                              border: Border.all(
-                                color: Colors.white.withValues(alpha: 0.25),
-                                width: 0.8,
-                              ),
-                            ),
-                            child: Icon(
-                              isBookmarked
-                                  ? Icons.bookmark_rounded
-                                  : Icons.bookmark_outline_rounded,
-                              color: isBookmarked
-                                  ? const Color(0xFFFFB300)
-                                  : Colors.white,
-                              size: 17,
-                            ),
-                          ),
-                        ),
-                      ),
-                    );
-                  },
+                    ),
+                  ],
                 ),
               ],
             ),

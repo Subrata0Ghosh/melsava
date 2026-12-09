@@ -7,6 +7,7 @@ import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
 import '../../../core/services/location_providers.dart';
 import '../../../core/services/worldwide_location_service.dart';
+import '../../../core/utils/external_links.dart';
 import '../../../shared/models/experience_model.dart';
 import '../../../shared/widgets/app_smart_image.dart';
 import '../../../shared/widgets/botanical_leaf_decoration.dart';
@@ -550,59 +551,128 @@ class _ExperienceDetailSheetState extends ConsumerState<ExperienceDetailSheet> {
                                             ),
                                             if (!exp.isOnline) ...[
                                               const SizedBox(height: 10),
-                                              GestureDetector(
-                                                onTap: () => _openVenueMap(exp),
-                                                child: Container(
-                                                  padding:
-                                                      const EdgeInsets.symmetric(
-                                                        horizontal: 10,
-                                                        vertical: 6,
+                                              Wrap(
+                                                spacing: 8,
+                                                runSpacing: 8,
+                                                children: [
+                                                  GestureDetector(
+                                                    onTap: () =>
+                                                        _openVenueMap(exp),
+                                                    child: Container(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 10,
+                                                            vertical: 6,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color:
+                                                            (isDark
+                                                                    ? AppColors
+                                                                          .brightViolet
+                                                                    : AppColors
+                                                                          .primaryPurple)
+                                                                .withValues(
+                                                                  alpha: 0.14,
+                                                                ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              10,
+                                                            ),
                                                       ),
-                                                  decoration: BoxDecoration(
-                                                    color:
-                                                        (isDark
+                                                      child: Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Icon(
+                                                            Icons.map_rounded,
+                                                            size: 14,
+                                                            color: isDark
                                                                 ? AppColors
                                                                       .brightViolet
                                                                 : AppColors
-                                                                      .primaryPurple)
-                                                            .withValues(
-                                                              alpha: 0.14,
+                                                                      .primaryPurple,
+                                                          ),
+                                                          const SizedBox(
+                                                            width: 5,
+                                                          ),
+                                                          Text(
+                                                            'View on Map',
+                                                            style: TextStyle(
+                                                              color: isDark
+                                                                  ? AppColors
+                                                                        .brightViolet
+                                                                  : AppColors
+                                                                        .primaryPurple,
+                                                              fontSize: 11.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
                                                             ),
-                                                    borderRadius:
-                                                        BorderRadius.circular(
-                                                          10,
-                                                        ),
-                                                  ),
-                                                  child: Row(
-                                                    mainAxisSize:
-                                                        MainAxisSize.min,
-                                                    children: [
-                                                      Icon(
-                                                        Icons.map_rounded,
-                                                        size: 14,
-                                                        color: isDark
-                                                            ? AppColors
-                                                                  .brightViolet
-                                                            : AppColors
-                                                                  .primaryPurple,
+                                                          ),
+                                                        ],
                                                       ),
-                                                      const SizedBox(width: 5),
-                                                      Text(
-                                                        'View Spot on Interactive Map',
-                                                        style: TextStyle(
-                                                          color: isDark
-                                                              ? AppColors
-                                                                    .brightViolet
-                                                              : AppColors
-                                                                    .primaryPurple,
-                                                          fontSize: 11.5,
-                                                          fontWeight:
-                                                              FontWeight.w700,
-                                                        ),
-                                                      ),
-                                                    ],
+                                                    ),
                                                   ),
-                                                ),
+                                                  GestureDetector(
+                                                    onTap: () =>
+                                                        openMapsDirections(
+                                                          context,
+                                                          lat: exp.venueLat,
+                                                          lon: exp.venueLng,
+                                                          label:
+                                                              exp
+                                                                  .venueName
+                                                                  .isNotEmpty
+                                                              ? '${exp.venueName}, ${exp.city}'
+                                                              : exp.city,
+                                                        ),
+                                                    child: Container(
+                                                      padding:
+                                                          const EdgeInsets.symmetric(
+                                                            horizontal: 10,
+                                                            vertical: 6,
+                                                          ),
+                                                      decoration: BoxDecoration(
+                                                        color: const Color(
+                                                          0xFF10B981,
+                                                        ).withValues(
+                                                          alpha: 0.14,
+                                                        ),
+                                                        borderRadius:
+                                                            BorderRadius.circular(
+                                                              10,
+                                                            ),
+                                                      ),
+                                                      child: const Row(
+                                                        mainAxisSize:
+                                                            MainAxisSize.min,
+                                                        children: [
+                                                          Icon(
+                                                            Icons
+                                                                .directions_rounded,
+                                                            size: 14,
+                                                            color: Color(
+                                                              0xFF10B981,
+                                                            ),
+                                                          ),
+                                                          SizedBox(width: 5),
+                                                          Text(
+                                                            'Directions',
+                                                            style: TextStyle(
+                                                              color: Color(
+                                                                0xFF10B981,
+                                                              ),
+                                                              fontSize: 11.5,
+                                                              fontWeight:
+                                                                  FontWeight
+                                                                      .w700,
+                                                            ),
+                                                          ),
+                                                        ],
+                                                      ),
+                                                    ),
+                                                  ),
+                                                ],
                                               ),
                                             ],
                                           ],

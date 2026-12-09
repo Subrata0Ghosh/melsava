@@ -2,7 +2,7 @@ name: melsava
 description: "MELSAVA - Meet through moments. A dating app focused on shared experiences."
 publish_to: 'none'
 
-version: 1.1.0+2
+version: 1.2.0+3
 
 environment:
   sdk: ^3.10.7
@@ -39,6 +39,8 @@ dependencies:
   share_plus: ^13.3.1
   geolocator: ^14.1.2
   google_sign_in: ^7.2.0
+  url_launcher: ^6.3.2
+  package_info_plus: ^10.2.2
 
   # Native Secure Storage
   flutter_secure_storage: ^11.2.0

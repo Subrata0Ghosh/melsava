@@ -2,10 +2,14 @@ import 'package:flutter/material.dart';
 import 'package:flutter/services.dart';
 import 'package:flutter_riverpod/flutter_riverpod.dart';
 import 'package:go_router/go_router.dart';
+import 'package:package_info_plus/package_info_plus.dart';
 import 'package:supabase_flutter/supabase_flutter.dart';
 import '../../../core/constants/app_colors.dart';
 import '../../../core/constants/app_typography.dart';
+import '../../../core/services/app_update_service.dart';
+import '../../../core/services/local_notification_service.dart';
 import '../../../core/services/supabase_service.dart';
+import '../../../core/utils/external_links.dart';
 import '../../../shared/widgets/confirmation_dialog.dart';
 import '../../../shared/widgets/location_venue_picker_sheet.dart';
 import '../../../shared/widgets/botanical_leaf_decoration.dart';
@@ -29,6 +33,10 @@ import 'widgets/selfie_verification_sheet.dart';
 /// - Help & Support: Interactive FAQ accordion, live concierge chat, support email copy
 /// - About MELSAVA: Direct navigation to /about (Screen 15)
 /// - Sign Out: ConfirmationDialog with auth signOut & routing to /welcome
+final _appPackageInfoProvider = FutureProvider<PackageInfo>(
+  (ref) => PackageInfo.fromPlatform(),
+);
+
 class SettingsScreen extends ConsumerWidget {
   const SettingsScreen({super.key});
 
@@ -47,6 +55,10 @@ class SettingsScreen extends ConsumerWidget {
         : const Color(0xFFEDE9FE);
     final currentUser = ref.watch(currentUserProvider);
     final isModerator = ref.watch(isModeratorProvider).valueOrNull ?? false;
+    final packageInfo = ref.watch(_appPackageInfoProvider).valueOrNull;
+    final versionLabel = packageInfo != null
+        ? 'v${packageInfo.version} (Build ${packageInfo.buildNumber})'
+        : 'v1.2.0';
 
     return Scaffold(
       backgroundColor: isDark
@@ -218,9 +230,30 @@ class SettingsScreen extends ConsumerWidget {
                         ),
                         _buildDivider(borderColor),
                         _buildSettingsRow(
+                          icon: Icons.star_rate_rounded,
+                          title: 'Rate MELSAVA',
+                          subtitle: 'Enjoying the app? Rate us on Google Play',
+                          onTap: () => _showRateAppDialog(context, isDark),
+                          primaryTextColor: primaryTextColor,
+                          mutedTextColor: mutedTextColor,
+                          isDark: isDark,
+                        ),
+                        _buildDivider(borderColor),
+                        _buildSettingsRow(
+                          icon: Icons.system_update_rounded,
+                          title: 'Check for App Updates',
+                          subtitle: '$versionLabel · Google Play Store',
+                          onTap: () => AppUpdateService.instance
+                              .promptUpdateIfAvailable(context, manual: true),
+                          primaryTextColor: primaryTextColor,
+                          mutedTextColor: mutedTextColor,
+                          isDark: isDark,
+                        ),
+                        _buildDivider(borderColor),
+                        _buildSettingsRow(
                           icon: Icons.info_outline_rounded,
                           title: 'About MELSAVA',
-                          subtitle: 'v2.0.0 (Build 2026) · Philosophy & terms',
+                          subtitle: '$versionLabel · Philosophy & terms',
                           onTap: () => context.push('/about'),
                           primaryTextColor: primaryTextColor,
                           mutedTextColor: mutedTextColor,
@@ -389,7 +422,7 @@ class SettingsScreen extends ConsumerWidget {
                     const SizedBox(height: 28),
                     Center(
                       child: Text(
-                        'MELSAVA v2.0.0 · Build 2026\nCrafted for authentic, face-to-face connections.',
+                        'MELSAVA $versionLabel\nCrafted for authentic, face-to-face connections.',
                         textAlign: TextAlign.center,
                         style: AppTypography.bodySmall.copyWith(
                           color: mutedTextColor.withValues(alpha: 0.8),
@@ -1824,8 +1857,13 @@ class SettingsScreen extends ConsumerWidget {
                         subtitle:
                             'Notifications when spots open or invites arrive',
                         value: prefs.rsvpAlerts,
-                        onChanged: (val) =>
-                            notifier.update(prefs.copyWith(rsvpAlerts: val)),
+                        onChanged: (val) {
+                          if (val) {
+                            LocalNotificationService.instance
+                                .requestPermissionIfNeeded();
+                          }
+                          notifier.update(prefs.copyWith(rsvpAlerts: val));
+                        },
                         primaryTextColor: primaryTextColor,
                         mutedTextColor: mutedTextColor,
                       ),
@@ -1840,8 +1878,13 @@ class SettingsScreen extends ConsumerWidget {
                         subtitle:
                             'Direct chat messages from experience connections',
                         value: prefs.matchMessages,
-                        onChanged: (val) =>
-                            notifier.update(prefs.copyWith(matchMessages: val)),
+                        onChanged: (val) {
+                          if (val) {
+                            LocalNotificationService.instance
+                                .requestPermissionIfNeeded();
+                          }
+                          notifier.update(prefs.copyWith(matchMessages: val));
+                        },
                         primaryTextColor: primaryTextColor,
                         mutedTextColor: mutedTextColor,
                       ),
@@ -1856,8 +1899,13 @@ class SettingsScreen extends ConsumerWidget {
                         subtitle:
                             'Alerts when people gather near your favorite venues',
                         value: prefs.radarAlerts,
-                        onChanged: (val) =>
-                            notifier.update(prefs.copyWith(radarAlerts: val)),
+                        onChanged: (val) {
+                          if (val) {
+                            LocalNotificationService.instance
+                                .requestPermissionIfNeeded();
+                          }
+                          notifier.update(prefs.copyWith(radarAlerts: val));
+                        },
                         primaryTextColor: primaryTextColor,
                         mutedTextColor: mutedTextColor,
                       ),
@@ -1872,8 +1920,13 @@ class SettingsScreen extends ConsumerWidget {
                         subtitle:
                             'Timely prompts before your confirmed meetups',
                         value: prefs.reminders,
-                        onChanged: (val) =>
-                            notifier.update(prefs.copyWith(reminders: val)),
+                        onChanged: (val) {
+                          if (val) {
+                            LocalNotificationService.instance
+                                .requestPermissionIfNeeded();
+                          }
+                          notifier.update(prefs.copyWith(reminders: val));
+                        },
                         primaryTextColor: primaryTextColor,
                         mutedTextColor: mutedTextColor,
                       ),
@@ -2575,6 +2628,112 @@ class SettingsScreen extends ConsumerWidget {
             ],
           ),
         ),
+      ),
+    );
+  }
+
+  void _showRateAppDialog(BuildContext context, bool isDark) {
+    int selectedStars = 5;
+    final sheetBg = isDark ? AppColors.darkSurface : Colors.white;
+    final primaryText = isDark ? AppColors.darkTextPrimary : AppColors.deepPlum;
+    final mutedText = isDark ? AppColors.darkMutedText : AppColors.mutedText;
+
+    showDialog<void>(
+      context: context,
+      builder: (dialogCtx) => StatefulBuilder(
+        builder: (dialogCtx, setDialogState) {
+          final isPositive = selectedStars >= 4;
+          return AlertDialog(
+            backgroundColor: sheetBg,
+            shape: RoundedRectangleBorder(
+              borderRadius: BorderRadius.circular(24),
+            ),
+            title: Text(
+              'Rate MELSAVA',
+              textAlign: TextAlign.center,
+              style: AppTypography.titleLarge.copyWith(
+                color: primaryText,
+                fontWeight: FontWeight.w800,
+              ),
+            ),
+            content: Column(
+              mainAxisSize: MainAxisSize.min,
+              children: [
+                Text(
+                  'How has your experience been meeting people through shared moments?',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: mutedText,
+                    height: 1.4,
+                  ),
+                ),
+                const SizedBox(height: 16),
+                Row(
+                  mainAxisAlignment: MainAxisAlignment.center,
+                  children: List.generate(5, (index) {
+                    final star = index + 1;
+                    final filled = star <= selectedStars;
+                    return IconButton(
+                      visualDensity: VisualDensity.compact,
+                      onPressed: () {
+                        HapticFeedback.selectionClick();
+                        setDialogState(() => selectedStars = star);
+                      },
+                      icon: Icon(
+                        filled ? Icons.star_rounded : Icons.star_border_rounded,
+                        size: 32,
+                        color: filled ? const Color(0xFFF59E0B) : mutedText,
+                      ),
+                    );
+                  }),
+                ),
+                const SizedBox(height: 8),
+                Text(
+                  isPositive
+                      ? 'Thank you! A quick Play Store rating helps new members discover MELSAVA.'
+                      : 'We would love to make MELSAVA better for you. Tell us what we can improve!',
+                  textAlign: TextAlign.center,
+                  style: AppTypography.bodySmall.copyWith(
+                    color: primaryText.withValues(alpha: 0.85),
+                    fontSize: 12,
+                  ),
+                ),
+              ],
+            ),
+            actions: [
+              TextButton(
+                onPressed: () => Navigator.of(dialogCtx).pop(),
+                child: const Text('Not Now'),
+              ),
+              if (!isPositive)
+                TextButton(
+                  onPressed: () {
+                    Navigator.of(dialogCtx).pop();
+                    _showHelpSupportSheet(context, isDark);
+                  },
+                  child: const Text('Send Feedback'),
+                ),
+              ElevatedButton(
+                style: ElevatedButton.styleFrom(
+                  backgroundColor: isDark
+                      ? AppColors.brightViolet
+                      : AppColors.primaryPurple,
+                  foregroundColor: Colors.white,
+                  minimumSize: const Size(0, 42),
+                  padding: const EdgeInsets.symmetric(horizontal: 16),
+                  shape: RoundedRectangleBorder(
+                    borderRadius: BorderRadius.circular(14),
+                  ),
+                ),
+                onPressed: () {
+                  Navigator.of(dialogCtx).pop();
+                  openPlayStoreListing(context);
+                },
+                child: const Text('Rate on Play Store'),
+              ),
+            ],
+          );
+        },
       ),
     );
   }

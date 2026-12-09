@@ -46,6 +46,17 @@ class _OrbitalConnectionsViewState extends State<OrbitalConnectionsView>
   }
 
   @override
+  void didUpdateWidget(covariant OrbitalConnectionsView oldWidget) {
+    super.didUpdateWidget(oldWidget);
+    if (widget.connections.isEmpty) {
+      _selectedConnection = null;
+    } else if (_selectedConnection == null ||
+        !widget.connections.any((c) => c.id == _selectedConnection!.id)) {
+      _selectedConnection = widget.connections.first;
+    }
+  }
+
+  @override
   void dispose() {
     _rotationController.dispose();
     super.dispose();
@@ -60,12 +71,18 @@ class _OrbitalConnectionsViewState extends State<OrbitalConnectionsView>
     final mutedTextColor = isDark
         ? AppColors.darkMutedText
         : AppColors.mutedText;
+    final screenHeight = MediaQuery.of(context).size.height;
+    final bottomNavClearance = MediaQuery.of(context).padding.bottom + 112;
+    final orbitHeight = screenHeight < 760 ? 235.0 : 265.0;
 
-    return Column(
-      children: [
-        // Orbital Visual Canvas
-        SizedBox(
-          height: 310,
+    return SingleChildScrollView(
+      physics: const ClampingScrollPhysics(),
+      padding: EdgeInsets.fromLTRB(12, 4, 12, bottomNavClearance),
+      child: Column(
+        children: [
+          // Orbital Visual Canvas
+          SizedBox(
+            height: orbitHeight,
           child: Stack(
             alignment: Alignment.center,
             children: [
@@ -92,8 +109,8 @@ class _OrbitalConnectionsViewState extends State<OrbitalConnectionsView>
                 final conn = widget.connections[index];
                 final isSelected = _selectedConnection?.id == conn.id;
 
-                // Orbit configuration: radii & base angles
-                final double orbitRadius = index % 2 == 0 ? 105.0 : 135.0;
+                  // Orbit configuration: radii & base angles
+                  final double orbitRadius = index % 2 == 0 ? 96.0 : 122.0;
                 final double baseAngle =
                     (index * (2 * math.pi / widget.connections.length)) -
                     (math.pi / 4);
@@ -127,17 +144,18 @@ class _OrbitalConnectionsViewState extends State<OrbitalConnectionsView>
           ),
         ),
 
-        const SizedBox(height: 12),
+          const SizedBox(height: 10),
 
-        // Selected Connection Compatibility Card (Proxima Style)
-        if (_selectedConnection != null)
-          _buildCompatibilityCard(
-            _selectedConnection!,
-            isDark,
-            primaryTextColor,
-            mutedTextColor,
-          ),
-      ],
+          // Selected Connection Compatibility Card (Proxima Style)
+          if (_selectedConnection != null)
+            _buildCompatibilityCard(
+              _selectedConnection!,
+              isDark,
+              primaryTextColor,
+              mutedTextColor,
+            ),
+        ],
+      ),
     );
   }
 
@@ -270,25 +288,29 @@ class _OrbitalConnectionsViewState extends State<OrbitalConnectionsView>
                 child: Column(
                   crossAxisAlignment: CrossAxisAlignment.start,
                   children: [
-                    Row(
-                      children: [
-                        Text(
-                          conn.name,
-                          style: AppTypography.titleMedium.copyWith(
-                            fontWeight: FontWeight.w700,
-                            color: primaryTextColor,
+                      Row(
+                        children: [
+                          Flexible(
+                            child: Text(
+                              conn.name,
+                              maxLines: 1,
+                              overflow: TextOverflow.ellipsis,
+                              style: AppTypography.titleMedium.copyWith(
+                                fontWeight: FontWeight.w700,
+                                color: primaryTextColor,
+                              ),
+                            ),
                           ),
-                        ),
-                        const SizedBox(width: 6),
-                        Icon(
-                          Icons.verified_rounded,
-                          size: 16,
-                          color: isDark
-                              ? AppColors.luminousMauve
-                              : AppColors.mauve,
-                        ),
-                      ],
-                    ),
+                          const SizedBox(width: 6),
+                          Icon(
+                            Icons.verified_rounded,
+                            size: 16,
+                            color: isDark
+                                ? AppColors.luminousMauve
+                                : AppColors.mauve,
+                          ),
+                        ],
+                      ),
                     const SizedBox(height: 2),
                     Text(
                       'Connected via ${conn.experienceName}',
